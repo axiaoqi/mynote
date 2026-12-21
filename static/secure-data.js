@@ -1,6 +1,6 @@
 "use strict";
 
-const vaultUi = { unlocked: false, configured: false, epoch: 0, lastActive: 0, lastTouch: 0, timer: null, busy: false, view: "all", createGroup: false, navigationOnly: false };
+const vaultUi = { unlocked: false, configured: false, epoch: 0, lastActive: 0, lastTouch: 0, timer: null, busy: false, view: "all", createGroup: false, navigationOnly: false, lockRequest: null };
 const VAULT_IDLE_MS = 5 * 60 * 1000;
 
 function resetVaultForms() {
@@ -56,8 +56,14 @@ async function lockPrivateArea(notifyServer = true) {
     renderNotes(); renderGroups(); renderGroupSelect();
   }
   if (notifyServer) {
-    try { await api("/api/vault/lock", { method: "POST" }); }
+    // api() holds back every request issued from here on until the lock has been
+    // answered; otherwise a search sent right after locking can reach the server
+    // first, still find the grant valid and bring private notes back.
+    const request = api("/api/vault/lock", { method: "POST" });
+    const pending = vaultUi.lockRequest = request.catch(() => {});
+    try { await request; }
     catch (error) { toast(error.message, "error"); }
+    finally { if (vaultUi.lockRequest === pending) vaultUi.lockRequest = null; }
   }
   if (state.user) {
     try { await loadNotes(); } catch (_) {}

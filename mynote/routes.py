@@ -164,6 +164,9 @@ def _start_authenticated_session(user_id: int, auth_version: int | None = None) 
         auth_version = get_db().execute("SELECT auth_version FROM users WHERE id = ?", (user_id,)).fetchone()[0]
     session["auth_version"] = auth_version
     session["csrf_token"] = secrets.token_urlsafe(32)
+    # Fixed for the life of this login; server-side state such as private-area
+    # grants is keyed by it rather than stored in the cookie (see vault.py).
+    session["sid"] = secrets.token_urlsafe(32)
 
 
 @pages.get("/")
@@ -348,6 +351,9 @@ def login():
 @api.post("/logout")
 @login_required
 def logout():
+    from .vault import revoke_browser_grant
+    revoke_browser_grant()
+    get_db().commit()
     session.clear()
     return jsonify(ok=True)
 

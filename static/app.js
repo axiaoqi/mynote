@@ -78,6 +78,10 @@ class ApiError extends Error {
 }
 
 async function api(url, options = {}) {
+  // A private-area lock already on its way must reach the server before anything
+  // sent after it (see lockPrivateArea in secure-data.js).
+  const pendingLock = typeof vaultUi === "object" ? vaultUi.lockRequest : null;
+  if (pendingLock) await pendingLock;
   const requestEpoch = state.sessionEpoch;
   const scoped = /^\/api\/(groups|notes|trash|sync)(?:[/?]|$)/.test(url);
   if (scoped && state.area === "private") url += `${url.includes("?") ? "&" : "?"}space=private`;

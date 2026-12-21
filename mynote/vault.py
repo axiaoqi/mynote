@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-import secrets
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -125,9 +124,32 @@ def read_entries(user_id):
         raise SecurityError('无法解密账号密码，请恢复正确的 .vault_key', 'vault_key_unavailable', 503) from None
 
 
+def browser_grant_key():
+    """Key of this browser's unlock grant in vault_grants (column token_hash).
+
+    The session cookie is re-sent with every response, so a browser with several
+    requests in flight can be handed older cookie versions after newer ones. Grants
+    therefore never live in the cookie: they are keyed by the login's session id,
+    which every cookie version of one login carries unchanged, and lock, unlock and
+    expiry act only on the server-side row. Cookies issued before 'sid' existed fall
+    back to the CSRF token, which is also fixed for the life of a login.
+    """
+    sid = session.get('sid') or session.get('csrf_token')
+    return digest('vault-grant:' + sid) if sid else None
+
+
+def revoke_browser_grant():
+    key = browser_grant_key()
+    if key:
+        get_db().execute('DELETE FROM vault_grants WHERE token_hash = ?', (key,))
+
+
 def grant_expires_at(user):
+    key = browser_grant_key()
+    if not key:
+        return None
     row = get_db().execute('SELECT * FROM vault_grants WHERE token_hash = ? AND user_id = ?',
-                          (digest(session.get('vault_token', '')), user['id'])).fetchone()
+                          (key, user['id'])).fetchone()
     if row and row['auth_version'] == user['auth_version'] and row['last_used'] > now() - IDLE_SECONDS:
         return row['last_used'] + IDLE_SECONDS
     return None
@@ -142,17 +164,19 @@ def require_vault(user, touch=False):
         raise SecurityError('请先输入账号密码的独立密码', 'vault_locked', 423)
     if touch:
         get_db().execute('UPDATE vault_grants SET last_used = ? WHERE token_hash = ?',
-                         (now(), digest(session['vault_token'])))
+                         (now(), browser_grant_key()))
 
 
 def new_grant(user):
     db = get_db()
+    key = browser_grant_key()
+    if not key:
+        raise SecurityError('会话无效，请刷新页面后重试', 'session_invalid', 400)
     db.execute('DELETE FROM vault_grants WHERE last_used <= ? OR token_hash = ?',
-               (now() - IDLE_SECONDS, digest(session.get('vault_token', ''))))
-    token = secrets.token_urlsafe(32)
+               (now() - IDLE_SECONDS, key))
     db.execute('INSERT INTO vault_grants VALUES (?, ?, ?, ?)',
-               (digest(token), user['id'], user['auth_version'], now()))
-    session['vault_token'] = token
+               (key, user['id'], user['auth_version'], now()))
+    session.pop('vault_token', None)  # left over from cookie-held grants
 
 
 def has_private_data(user_id):
@@ -218,7 +242,8 @@ def vault_unlock():
 @login_required
 def vault_lock():
     with atomic() as db:
-        db.execute('DELETE FROM vault_grants WHERE token_hash = ?', (digest(session.pop('vault_token', '')),))
+        revoke_browser_grant()
+        session.pop('vault_token', None)
     return jsonify(ok=True)
 
 

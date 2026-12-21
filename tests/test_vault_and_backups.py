@@ -74,11 +74,9 @@ def test_idle_timeout_is_server_enforced_reads_do_not_extend_and_replay_fails(ap
     assert api_request(client, 'POST', '/api/vault/touch').status_code == 200
     clock[0] += 200
     assert client.get('/api/notes?space=private&q=邮箱').status_code == 200
-    with client.session_transaction() as session:
-        old_token = session['vault_token']
+    unlocked_cookie = client.get_cookie('session').value
     assert api_request(client, 'POST', '/api/vault/lock').status_code == 200
-    with client.session_transaction() as session:
-        session['vault_token'] = old_token
+    client.set_cookie('session', unlocked_cookie)  # replaying the unlocked cookie does not undo the lock
     assert client.get('/api/notes?space=private&q=邮箱').status_code == 423
 
 

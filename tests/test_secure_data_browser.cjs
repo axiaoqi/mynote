@@ -15,7 +15,10 @@ before(async () => {
     socket.listen(0, '127.0.0.1', () => { const port = socket.address().port; socket.close(() => resolve(port)); });
   });
   base = `http://127.0.0.1:${port}`;
-  instance = path.join(root, 'work', `private-browser-${process.pid}`);
+  // A fresh folder per run: PID-named folders were reused when Windows recycled a PID,
+  // so registration hit "username already taken" from an earlier run's database.
+  fs.mkdirSync(path.join(root, 'work'), { recursive: true });
+  instance = fs.mkdtempSync(path.join(root, 'work', 'private-browser-'));
   const script = "import sys; from mynote import create_app; app=create_app({'TESTING':True,'INSTANCE_PATH':sys.argv[1]}); app.run(host='127.0.0.1',port=int(sys.argv[2]),use_reloader=False)";
   server = spawn(path.join(root, '.venv/Scripts/python.exe'), ['-c', script, instance, String(port)], { cwd: root, windowsHide: true, stdio: 'ignore' });
   for (let i = 0; i < 80; i++) {
@@ -24,7 +27,24 @@ before(async () => {
   }
   throw new Error('Isolated test server did not start');
 });
-after(() => { server?.kill(); });
+// page.waitForFunction() does not await an async predicate: the returned Promise is
+// truthy, so it resolves after a single call whatever the answer. Poll from Node instead.
+async function waitUntilLocked(page) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (!(await page.evaluate(async () => (await api('/api/vault')).unlocked))) return;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error('private area is still unlocked on the server');
+}
+
+after(async () => {
+  if (server && server.exitCode === null) {
+    const exited = new Promise(resolve => server.once('exit', resolve));
+    server.kill();
+    await exited;
+  }
+  try { fs.rmSync(instance, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (_) {}
+});
 
 for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
   test(`private note area, unlocked search, idle lock and backup settings at ${viewport.width}px`, async () => {
@@ -144,10 +164,18 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       await page.waitForFunction(() => state.currentNote?.is_private);
       assert.equal(await page.evaluate(() => state.area), 'normal', 'search results remain in the ordinary search view');
       assert.match(await page.locator('#note-content').textContent(), /secret-value/);
+      // Slow the idle lock down so requests issued while it is on its way are always
+      // tested; under load it used to lose the race to the search below now and then.
+      await page.route('**/api/vault/lock', async route => {
+        await new Promise(resolve => setTimeout(resolve, 400));
+        await route.continue();
+      });
       await page.clock.install();
       await page.clock.fastForward(300001);
       await page.waitForFunction(() => !state.currentNote && !state.notes.some(note => note.is_private));
-      await page.waitForFunction(async () => !(await api('/api/vault')).unlocked);
+      assert.equal(await page.evaluate(async () => (await api('/api/notes?q=秘密邮箱')).notes.length), 0, 'a search sent while the lock is in flight finds no private notes');
+      await waitUntilLocked(page);
+      await page.unroute('**/api/vault/lock');
       assert.equal(await page.locator('#note-content').textContent(), '');
       assert.equal(await page.evaluate(async () => (await api('/api/notes?q=秘密邮箱')).notes.length), 0, 'expired private notes cannot be searched');
       await sidebar();
@@ -158,7 +186,7 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       await page.waitForFunction(() => !vaultUi.busy && !document.querySelector('#vault-dialog').open && !document.querySelector('#private-navigation').classList.contains('hidden'));
       assert.equal(await page.evaluate(() => state.area), 'normal', 'unlocking via the arrow only expands navigation');
       await page.locator('#private-lock').click();
-      await page.waitForFunction(async () => !(await api('/api/vault')).unlocked);
+      await waitUntilLocked(page);
       await page.locator('#vault-open').click();
       await page.waitForFunction(() => !document.querySelector('#vault-unlock-form').classList.contains('hidden'));
       await page.locator('#vault-close').click();
