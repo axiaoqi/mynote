@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import re
+from datetime import datetime
+from pathlib import Path
 import zipfile
 
 from tests.conftest import api_request, register
@@ -110,6 +114,29 @@ def test_text_markdown_json_and_zip_roundtrip(app, client):
     assert restored.status_code == 200
     assert restored.get_json()["notes"] == 2
     assert len(second.get("/api/notes").get_json()["notes"]) == 2
+
+
+def test_settings_show_when_program_files_were_last_updated(tmp_path):
+    from mynote import code_version
+    for folder in ("mynote", "static", "templates"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "file.txt").write_text("x")
+        os.utime(tmp_path / folder / "file.txt", (1_700_000_000, 1_700_000_000))
+    newest = tmp_path / "static" / "file.txt"
+    os.utime(newest, (1_790_000_000, 1_790_000_000))
+    cache = tmp_path / "mynote" / "__pycache__"
+    cache.mkdir()
+    (cache / "x.pyc").write_text("x")
+    os.utime(cache / "x.pyc", (1_800_000_000, 1_800_000_000))  # compiled caches are not program updates
+    assert code_version(tmp_path) == datetime.fromtimestamp(1_790_000_000).strftime("%Y-%m-%d %H:%M")
+
+
+def test_page_shows_running_version(client):
+    from mynote import code_version
+    page = client.get("/").get_data(as_text=True)
+    shown = re.search(r'id="app-version"[^>]*>当前版本：([^（<]+)（', page).group(1)
+    assert shown == code_version(Path(__file__).resolve().parents[1])
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", shown)
 
 
 def test_page_contains_responsive_shell(client):

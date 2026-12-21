@@ -24,7 +24,7 @@ const controls = [
   '#import-button', '[data-export="markdown"]', '[data-export="json"]', '[data-export="backup"]',
   '#vault-settings-open', '#backup-form input[name="time_of_day"]', '#backup-form input[name="password"]',
   '#backup-now', '#backup-refresh', '#backup-files', '#admin-section', '#registration-toggle', '#vault-idle-form',
-  '#admin-user-list', '#logout-button',
+  '#admin-user-list', '#logout-button', '#app-version',
 ];
 
 const viewports = [{ width: 1280, height: 800 }, { width: 1024, height: 768 }, { width: 390, height: 844 }, { width: 844, height: 390 }];

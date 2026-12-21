@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from flask import Flask
@@ -13,6 +13,21 @@ from .routes import api, pages
 from .mfa import init_security
 from .vault import init_vault_database
 from .backups import init_backup_database, start_backup_worker
+
+
+def code_version(root: Path) -> str:
+    """When the program files were last updated, shown in Settings as the running version.
+
+    Docker keeps file times when it copies the project into the image, so after a rebuild
+    this shows when the newest file was pulled or changed. If Settings still shows an older
+    time after an update, the running container was not replaced by the new build.
+    """
+    latest = 0.0
+    for folder in ("mynote", "static", "templates"):
+        for path in (root / folder).rglob("*"):
+            if path.is_file() and "__pycache__" not in path.parts:
+                latest = max(latest, path.stat().st_mtime)
+    return datetime.fromtimestamp(latest).strftime("%Y-%m-%d %H:%M") if latest else "未知"
 
 
 def _persistent_secret(instance_path: Path) -> str:
@@ -72,6 +87,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             return "missing"
 
     app.jinja_env.globals["asset_version"] = asset_version
+    app.jinja_env.globals["app_version"] = code_version(Path(app.root_path).parent)
 
     app.teardown_appcontext(close_db)
     app.register_blueprint(pages)
