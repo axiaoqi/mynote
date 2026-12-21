@@ -351,8 +351,10 @@ def login():
 @api.post("/logout")
 @login_required
 def logout():
+    from .security import revoke_login
     from .vault import revoke_browser_grant
     revoke_browser_grant()
+    revoke_login()
     get_db().commit()
     session.clear()
     return jsonify(ok=True)

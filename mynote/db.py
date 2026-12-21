@@ -172,6 +172,10 @@ def init_app_database() -> None:
             failures INTEGER NOT NULL,
             reset_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS revoked_logins (
+            key_hash TEXT PRIMARY KEY,
+            revoked_at INTEGER NOT NULL
+        );
     """)
     db.execute(
         "INSERT OR IGNORE INTO app_settings(key, value) VALUES ('registration_open', '1')"

@@ -80,9 +80,38 @@ def decrypt(value):
         raise SecurityError("无法读取二次验证密钥，请恢复正确的 .mfa_key", "mfa_key_unavailable", 503) from None
 
 
+# Logged-out cookies are refused for longer than a login cookie can live (30 days,
+# renewed on each response), so a late copy can never be used again.
+REVOKED_LOGIN_SECONDS = 31 * 24 * 3600
+
+
+def login_key():
+    """Server-side key of this login: its session id, or for cookies issued before
+    session ids existed, its CSRF token. Both stay the same for the whole login."""
+    sid = session.get("sid") or session.get("csrf_token")
+    return digest("login:" + sid) if sid else None
+
+
+def login_revoked():
+    key = login_key()
+    return bool(key and get_db().execute("SELECT 1 FROM revoked_logins WHERE key_hash = ?", (key,)).fetchone())
+
+
+def revoke_login():
+    """Record a logout on the server. Every response re-sends the session cookie as it
+    was when that request started, so a request sent before logging out can answer
+    afterwards and put the logged-in cookie back; this record keeps that copy out."""
+    key = login_key()
+    if key:
+        db = get_db()
+        db.execute("DELETE FROM revoked_logins WHERE revoked_at < ?", (now() - REVOKED_LOGIN_SECONDS,))
+        db.execute("INSERT OR IGNORE INTO revoked_logins(key_hash, revoked_at) VALUES (?, ?)", (key, now()))
+
+
 def session_matches(user):
     # Legacy cookies remain valid only until the first security change.
-    return bool(user and user["is_active"] and session.get("auth_version", 0) == user["auth_version"])
+    return bool(user and user["is_active"] and session.get("auth_version", 0) == user["auth_version"]
+                and not login_revoked())
 
 
 def current_user_locked():
