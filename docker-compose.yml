@@ -13,7 +13,15 @@ services:
       MYNOTE_INSTANCE_PATH: /app/instance
       MYNOTE_HTTPS_ONLY: ${MYNOTE_HTTPS_ONLY:-0}
     volumes:
+      # 数据：数据库、图片、密钥和备份，升级和重建容器都不会删除。
       - ./instance:/app/instance
+      # 程序文件只读挂载，覆盖镜像里构建时复制的那份。更新代码后只需重新启动容器，
+      # 不必重新构建；只有 requirements.txt 或 Dockerfile 变化时才需要构建。
+      - ./mynote:/app/mynote:ro
+      - ./static:/app/static:ro
+      - ./templates:/app/templates:ro
+      - ./app.py:/app/app.py:ro
+      - ./wsgi.py:/app/wsgi.py:ro
     security_opt:
       - no-new-privileges:true
     logging:
