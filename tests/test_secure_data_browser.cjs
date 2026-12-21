@@ -191,6 +191,22 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       await page.waitForFunction(() => !document.querySelector('#vault-unlock-form').classList.contains('hidden'));
       await page.locator('#vault-close').click();
       await page.evaluate(() => openSettings());
+      // Changing the access password from Settings shows only the password form and keeps Settings open.
+      await page.locator('#settings-tab-security').click();
+      await page.locator('#vault-settings-open').click();
+      await page.waitForFunction(() => document.querySelector('#vault-password-panel').open && !document.querySelector('#vault-old-proof').classList.contains('hidden'));
+      assert.equal(await page.locator('#vault-unlock-form').isHidden(), true, 'the settings entry does not offer to enter the private area');
+      await page.locator('#vault-password-form input[name="password"]').fill('private-password123');
+      await page.locator('#vault-password-form input[name="new_password"]').fill('private-password123');
+      await page.locator('#vault-password-form input[name="confirm_password"]').fill('private-password123');
+      await page.locator('#vault-password-form button').click();
+      await page.waitForFunction(() => !vaultUi.busy && !document.querySelector('#vault-dialog').open);
+      assert.equal(await page.locator('#settings-dialog').evaluate(el => el.open), true, 'saving the access password keeps Settings open');
+      assert.equal(await page.evaluate(() => state.area), 'normal', 'saving the access password does not switch to the private area');
+      assert.equal(await page.evaluate(() => state.privateNavigationUnlocked), true);
+      assert.match(await page.locator('#settings-dialog .dialog-toast-region').textContent(), /访问密码已保存/);
+      await page.locator('#private-lock').evaluate(button => button.click());
+      await waitUntilLocked(page);
       // Backup settings live on the data tab.
       await page.locator('#settings-tab-data').click();
       await page.locator('#backup-form input[name="password"]').fill('zip-password123');

@@ -1,6 +1,8 @@
 "use strict";
 
-const vaultUi = { unlocked: false, configured: false, epoch: 0, lastActive: 0, lastTouch: 0, timer: null, busy: false, view: "all", createGroup: false, navigationOnly: false, lockRequest: null };
+const vaultUi = { unlocked: false, configured: false, epoch: 0, lastActive: 0, lastTouch: 0, timer: null, busy: false, view: "all", createGroup: false, navigationOnly: false, settingsOnly: false, lockRequest: null };
+// settingsOnly: opened from Settings to set or change the access password. Saving it unlocks the
+// private area in the sidebar but keeps the user in Settings instead of switching areas.
 const VAULT_IDLE_MS = 5 * 60 * 1000;
 
 function resetVaultForms() {
@@ -128,7 +130,7 @@ async function activatePrivateArea() {
 
 async function enterPrivateArea(view = "all", create = false, navigationOnly = false) {
   if (!(await flushSave())) return;
-  vaultUi.view = view; vaultUi.createGroup = create; vaultUi.navigationOnly = navigationOnly;
+  vaultUi.view = view; vaultUi.createGroup = create; vaultUi.navigationOnly = navigationOnly; vaultUi.settingsOnly = false;
   const epoch = vaultUi.epoch;
   try {
     const status = await api("/api/vault");
@@ -156,9 +158,12 @@ async function showVault() {
     $("#vault-account-proof input").required = !status.configured;
     $("#vault-old-proof").classList.toggle("hidden", !status.configured);
     $("#vault-old-proof input").required = status.configured;
-    $("#vault-password-panel").open = !status.configured;
-    $("#vault-unlock-form").classList.toggle("hidden", !status.configured);
-    $("#vault-status").textContent = status.configured ? "验证独立密码后进入。连续 5 分钟未使用后自动锁定。" : "首次使用，请验证登录密码并设置独立访问密码。";
+    const settingsOnly = vaultUi.settingsOnly;
+    $("#vault-password-panel").open = settingsOnly || !status.configured;
+    $("#vault-unlock-form").classList.toggle("hidden", settingsOnly || !status.configured);
+    $("#vault-status").textContent = !status.configured ? "首次使用，请验证登录密码并设置独立访问密码。"
+      : settingsOnly ? "修改访问密码需要验证当前访问密码。保存后仍留在设置中。"
+      : "验证独立密码后进入。连续 5 分钟未使用后自动锁定。";
   } catch (error) { toast(error.message, "error"); }
 }
 
@@ -181,7 +186,12 @@ function bindSecureDataEvents() {
       navigationState.privateCollapsed = true; saveNavigationState(); closeGroupActionMenu(); renderNavigation();
     } else await enterPrivateArea("all", false, true);
   });
-  $("#vault-settings-open").addEventListener("click", async () => { if (canCloseSecurity() && await flushSave()) { vaultUi.createGroup = false; vaultUi.navigationOnly = false; vaultUi.view = "all"; await showVault(); } });
+  $("#vault-settings-open").addEventListener("click", async () => {
+    if (!canCloseSecurity() || !(await flushSave())) return;
+    vaultUi.createGroup = false; vaultUi.view = "all";
+    vaultUi.navigationOnly = vaultUi.settingsOnly = true;
+    await showVault();
+  });
   $("#vault-close").addEventListener("click", () => $("#vault-dialog").close());
   $("#vault-dialog").addEventListener("close", resetVaultForms);
   $("#private-lock").addEventListener("click", () => lockPrivateArea());
@@ -210,8 +220,10 @@ function bindSecureDataEvents() {
         await api(endpoint, { method: "POST", body: Object.fromEntries(new FormData(form)) });
         form.reset();
         if (epoch !== vaultUi.epoch || !$("#vault-dialog").open) return;
+        const savedFromSettings = vaultUi.settingsOnly && id === "#vault-password-form";
         vaultUi.configured = true;
         await activatePrivateArea();
+        if (savedFromSettings) toast("访问密码已保存");
       } catch (error) { form.reset(); toast(error.message, "error"); }
       finally { vaultUi.busy = false; }
     });
