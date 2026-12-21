@@ -1,0 +1,11 @@
+{
+  "name": "mynote-frontend-tests",
+  "private": true,
+  "description": "Frontend and browser tests for MyNote. Browser tests drive the installed Microsoft Edge.",
+  "scripts": {
+    "test": "node --test tests/*.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

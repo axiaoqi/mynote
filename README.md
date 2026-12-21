@@ -367,10 +367,14 @@ uv run pytest
 git diff --check
 ```
 
-前端同步逻辑的回归检查需要 Node.js：
+前端测试需要 Node.js。浏览器测试通过 Playwright 驱动本机安装的 Microsoft Edge，首次运行前先安装依赖（不会下载额外浏览器）：
 
 ```powershell
-node --test tests/test_sync_frontend.cjs
+npm install
+```
+
+```powershell
+npm test
 ```
 
 

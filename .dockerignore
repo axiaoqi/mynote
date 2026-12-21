@@ -17,3 +17,6 @@ work/
 start.bat
 start.ps1
 uv.lock
+node_modules/
+package.json
+package-lock.json

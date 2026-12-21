@@ -1,4 +1,4 @@
-// NODE_PATH=work/browser/node_modules node --test tests/test_secure_data_browser.cjs
+// Requires `npm install` (Playwright) and Microsoft Edge: node --test tests/test_secure_data_browser.cjs
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

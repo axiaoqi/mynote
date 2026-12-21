@@ -18,3 +18,4 @@ work/
 *.zip
 .DS_Store
 Thumbs.db
+node_modules/
