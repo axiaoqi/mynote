@@ -9,6 +9,7 @@
   --surface: #ffffff;
   --hover: #f1f1f2;
   --danger: #d84b4b;
+  --ink-soft: #595c64;
   --field-border: #dedfe3;
   --fs-xs: 12px;
   --fs-sm: 13px;
@@ -47,9 +48,9 @@ button { color: inherit; }
 .auth-tab { flex: 1; border: 0; background: transparent; padding: 11px; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted); }
 .auth-tab.active { color: var(--ink); border-color: var(--accent); font-weight: 600; }
 .auth-form { display: grid; gap: 17px; }
-label { color: #595c64; font-size: 13px; }
+label { color: var(--ink-soft); font-size: var(--fs-sm); }
 input, select { outline: none; }
-.auth-form input, .settings-form input, .small-modal input { display: block; width: 100%; margin-top: 7px; padding: 11px 12px; border: 1px solid var(--field-border); border-radius: 8px; background: #fff; transition: border .15s, box-shadow .15s; }
+.auth-form input, .field input, .small-modal input { display: block; width: 100%; margin-top: 7px; padding: 11px 12px; border: 1px solid var(--field-border); border-radius: 8px; background: #fff; transition: border .15s, box-shadow .15s; }
 input:focus, select:focus { border-color: var(--accent-deep) !important; box-shadow: 0 0 0 3px rgba(242,197,0,.12); }
 .password-field { position: relative; margin-top: 7px; }
 .auth-form .password-field input { margin-top: 0; padding-right: 44px; }
@@ -240,23 +241,26 @@ body.sorting-groups { user-select: none; cursor: grabbing; }
 .settings-section:last-child { border-bottom: 0; }
 details.settings-section { display: block; }
 .settings-section h4 { margin: 0; font-size: var(--fs-md); }
-.settings-section p { margin: 0; color: var(--muted); font-size: var(--fs-xs); line-height: 1.6; }
-/* Error lines stay in the page for screen readers but take no room until they have text. */
-.settings-section .form-error { min-height: 0; color: var(--danger); }
-.settings-section > button { justify-self: start; }
-.logout-section > button { justify-self: end; }
-#vault-password-panel summary { cursor: pointer; margin-bottom: 16px; }
+#vault-password-panel summary { cursor: pointer; margin-bottom: 16px; font-size: var(--fs-md); font-weight: 600; }
 
-.settings-form { display: flex; align-items: end; gap: 10px; }
-.settings-form label { flex: 1; min-width: 0; }
-.settings-form input { font-size: var(--fs-md); }
-.stacked-form, #mfa-settings-form, #mfa-binding-form { flex-direction: column; align-items: stretch; gap: 12px; }
-.stacked-form .inline-check { display: flex; align-items: center; gap: 8px; }
-.stacked-form .inline-check input { display: inline-block; width: auto; margin: 0; }
-.password-grid { flex-wrap: wrap; }
-.password-grid #password-factor-label:not(.hidden) { flex: 1 1 100%; }
+/* Text: hints explain, statuses report the current state, notices need attention before moving on. */
+.settings-hint, .settings-status, .settings-notice { margin: 0; font-size: var(--fs-xs); line-height: 1.6; }
+.settings-hint { color: var(--muted); }
+.settings-status { color: var(--ink-soft); font-size: var(--fs-sm); }
+.settings-notice { padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); }
+/* Error lines stay in the page for screen readers but take no room until they have text. */
+.settings-form .form-error { min-height: 0; margin: 0; }
+
+/* Forms: fields stack with one gap, actions wrap in a row at the end. Labels wrap their input. */
+.settings-form, .settings-stack { display: grid; gap: 12px; }
+.field { display: block; min-width: 0; }
+.field input { font-size: var(--fs-md); }
+.field-inline { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 12px; }
-.settings-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.check-row { display: flex; align-items: center; gap: 8px; }
+.check-row input { margin: 0; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.logout-section .settings-actions { justify-content: flex-end; }
 
 .switch-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 /* Keep the focusable checkbox inside its visible switch and scroll container. */
@@ -268,12 +272,9 @@ details.settings-section { display: block; }
 .switch-row input:focus-visible + .switch { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* Two-step verification */
-.mfa-qr { width: 220px; max-width: 100%; height: auto; background: white; padding: 12px; border-radius: 8px; }
-#mfa-binding-form .mfa-qr { align-self: center; }
+.mfa-qr { width: 220px; max-width: 100%; height: auto; justify-self: center; background: white; padding: 12px; border-radius: 8px; }
 #mfa-secret { font-family: monospace; font-size: var(--fs-sm); }
-#mfa-recovery-panel { display: grid; gap: 12px; }
-#mfa-recovery-panel p { color: var(--ink); }
-.mfa-codes { width: 100%; font-family: monospace; font-size: var(--fs-xs) !important; line-height: 1.6; resize: vertical; padding: 10px; border: 1px solid var(--field-border); border-radius: 8px; background: #fafafa; }
+.mfa-codes { display: block; width: 100%; margin-top: 7px; font-family: monospace; font-size: var(--fs-xs) !important; line-height: 1.6; resize: vertical; padding: 10px; border: 1px solid var(--field-border); border-radius: 8px; background: #fafafa; }
 
 /* Backups */
 .backup-files { display: grid; gap: 8px; color: var(--muted); font-size: var(--fs-xs); }
@@ -363,8 +364,6 @@ details.settings-section { display: block; }
   .editor-document { width: 100%; padding: 23px 20px calc(70px + env(safe-area-inset-bottom)); }
   .note-content { font-size: 16px; }
   .settings-modal { width: 96vw; max-height: 92vh; }
-  .settings-form, .password-grid { align-items: stretch; flex-direction: column; }
-  .settings-form button { align-self: flex-start; }
   .toast-region { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
   .toast { max-width: none; }
 }
