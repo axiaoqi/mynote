@@ -5,6 +5,7 @@
 // and before secure-data.js, whose settings entry asks canCloseSecurity() first.
 
 const settingsUi = {
+  vaultIdleVersion: 0,
   dialog: $("#settings-dialog"),
   body: $("#settings-dialog .settings-body"),
   tabs: $("#settings-tabs"),
@@ -54,7 +55,7 @@ async function openSettings() {
   selectSettingsTab(settingsUi.tab);
   settingsUi.dialog.showModal();
   // Each section loads on its own and reports its own failure.
-  await Promise.allSettled([refreshMfa(), refreshBackupSettings(), user.is_admin ? refreshAdminUsers() : null]);
+  await Promise.allSettled([refreshMfa(), refreshBackupSettings(), refreshVaultIdle(), user.is_admin ? refreshAdminUsers() : null]);
 }
 
 // Leave nothing sensitive or stale behind when the dialog closes.
@@ -64,6 +65,9 @@ function resetSettingsForms() {
   $("#mfa-settings-form").reset();
   const backup = $("#backup-form");
   for (const name of ["current_password", "password", "confirm_password"]) backup.elements[name].value = "";
+  const idleForm = $("#vault-idle-form");
+  idleForm.elements.password.value = "";
+  delete idleForm.dataset.dirty;
   for (const error of $$(".form-error", settingsUi.dialog)) error.textContent = "";
   $("#mfa-recovery-codes").value = "";
   $("#mfa-recovery-panel").classList.add("hidden");
@@ -231,6 +235,35 @@ async function downloadExport(form) {
 
 // ---- Automatic backups ----
 
+// Private-area auto-lock time. The form appears once an access password exists.
+// A status refresh that answers late never replaces a time the user has picked
+// (dataset.dirty) or one saved after the refresh was sent (vaultIdleVersion).
+function renderVaultIdle(status) {
+  const minutes = Math.round((status.idle_seconds || 300) / 60), form = $("#vault-idle-form");
+  $("#vault-idle-label").textContent = `${minutes} 分钟`;
+  form.classList.toggle("hidden", !status.configured);
+  if (form.dataset.dirty !== "true") form.elements.idle_minutes.value = String(minutes);
+}
+
+async function refreshVaultIdle() {
+  const version = settingsUi.vaultIdleVersion;
+  const status = await api("/api/vault");
+  if (version !== settingsUi.vaultIdleVersion) return;
+  setVaultIdle(status.idle_seconds);
+  renderVaultIdle(status);
+}
+
+async function saveVaultIdle(form) {
+  const body = { idle_minutes: Number(form.elements.idle_minutes.value), password: form.elements.password.value };
+  form.elements.password.value = "";
+  settingsUi.vaultIdleVersion++;
+  const data = await api("/api/vault/idle", { method: "PUT", body });
+  delete form.dataset.dirty;
+  setVaultIdle(data.idle_seconds);
+  $("#vault-idle-label").textContent = `${body.idle_minutes} 分钟`;
+  syncPrivateExpiry(data.vault_expires_at);
+}
+
 async function refreshBackupSettings() {
   const userId = state.user?.id;
   try {
@@ -378,6 +411,8 @@ function bindSettingsEvents() {
   submit("#export-form", downloadExport);
 
   submit("#backup-form", saveBackupSettings, { success: "备份设置已保存" });
+  submit("#vault-idle-form", saveVaultIdle, { success: "自动锁定时间已保存" });
+  $("#vault-idle-form select").addEventListener("change", event => { event.target.form.dataset.dirty = "true"; });
   $("#backup-form input[name='password']").addEventListener("input", () => {
     const form = $("#backup-form");
     form.elements.current_password.required = form.dataset.passwordSet === "true" && form.elements.password.value.length > 0;

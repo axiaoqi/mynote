@@ -14,7 +14,9 @@ from .routes import api, login_required
 from .security import (SecurityError, atomic, check_limit, current_user_locked,
                        digest, fail, now, require_password)
 
-IDLE_SECONDS = 300
+IDLE_SECONDS = 300  # default auto-lock time; each user can pick one of IDLE_MINUTE_CHOICES
+IDLE_MINUTE_CHOICES = (1, 3, 5, 10, 15, 30, 60)
+MAX_IDLE_SECONDS = max(IDLE_MINUTE_CHOICES) * 60
 
 
 def init_vault_database():
@@ -44,6 +46,9 @@ def init_vault_database():
         db.commit()
     if 'default_group_migrated' not in {row['name'] for row in db.execute('PRAGMA table_info(vault_settings)')}:
         db.execute('ALTER TABLE vault_settings ADD COLUMN default_group_migrated INTEGER NOT NULL DEFAULT 0')
+        db.commit()
+    if 'idle_minutes' not in {row['name'] for row in db.execute('PRAGMA table_info(vault_settings)')}:
+        db.execute(f'ALTER TABLE vault_settings ADD COLUMN idle_minutes INTEGER NOT NULL DEFAULT {IDLE_SECONDS // 60}')
         db.commit()
     users = db.execute('SELECT DISTINCT user_id FROM vault_entries').fetchall()
     if users:
@@ -144,14 +149,22 @@ def revoke_browser_grant():
         get_db().execute('DELETE FROM vault_grants WHERE token_hash = ?', (key,))
 
 
+def idle_seconds(user_id):
+    """The user's auto-lock time in seconds: how long an unlock lasts without private-area use."""
+    row = get_db().execute('SELECT idle_minutes FROM vault_settings WHERE user_id = ?', (user_id,)).fetchone()
+    minutes = row['idle_minutes'] if row else None
+    return minutes * 60 if minutes in IDLE_MINUTE_CHOICES else IDLE_SECONDS
+
+
 def grant_expires_at(user):
     key = browser_grant_key()
     if not key:
         return None
     row = get_db().execute('SELECT * FROM vault_grants WHERE token_hash = ? AND user_id = ?',
                           (key, user['id'])).fetchone()
-    if row and row['auth_version'] == user['auth_version'] and row['last_used'] > now() - IDLE_SECONDS:
-        return row['last_used'] + IDLE_SECONDS
+    idle = idle_seconds(user['id'])
+    if row and row['auth_version'] == user['auth_version'] and row['last_used'] > now() - idle:
+        return row['last_used'] + idle
     return None
 
 
@@ -173,7 +186,7 @@ def new_grant(user):
     if not key:
         raise SecurityError('会话无效，请刷新页面后重试', 'session_invalid', 400)
     db.execute('DELETE FROM vault_grants WHERE last_used <= ? OR token_hash = ?',
-               (now() - IDLE_SECONDS, key))
+               (now() - MAX_IDLE_SECONDS, key))
     db.execute('INSERT INTO vault_grants VALUES (?, ?, ?, ?)',
                (key, user['id'], user['auth_version'], now()))
     session.pop('vault_token', None)  # left over from cookie-held grants
@@ -195,7 +208,34 @@ def require_private_export(user):
 def vault_status():
     user = request.current_user
     configured = bool(get_db().execute('SELECT 1 FROM vault_settings WHERE user_id = ?', (user['id'],)).fetchone())
-    return jsonify(configured=configured, unlocked=grant_valid(user), idle_seconds=IDLE_SECONDS, vault_expires_at=grant_expires_at(user))
+    return jsonify(configured=configured, unlocked=grant_valid(user), idle_seconds=idle_seconds(user['id']),
+                   idle_minute_choices=IDLE_MINUTE_CHOICES, vault_expires_at=grant_expires_at(user))
+
+
+@api.put('/vault/idle')
+@login_required
+def vault_idle():
+    """Change the auto-lock time. Needs the access password, so a signed-in but locked
+    browser cannot stretch how long the next unlock lasts. Applies to current unlocks too."""
+    data = request.get_json(silent=True) or {}
+    try:
+        minutes = int(data.get('idle_minutes'))
+    except (TypeError, ValueError):
+        minutes = None
+    if minutes not in IDLE_MINUTE_CHOICES:
+        raise SecurityError('请选择列表中的自动锁定时间', 'invalid_idle_minutes')
+    with atomic() as db:
+        user = current_user_locked()
+        row = db.execute('SELECT password_hash FROM vault_settings WHERE user_id = ?', (user['id'],)).fetchone()
+        if not row:
+            raise SecurityError('请先设置访问密码', 'vault_not_configured', 409)
+        check_limit(user['id'])
+        password = str(data.get('password', ''))
+        if len(password) > 128 or not check_password_hash(row['password_hash'], password):
+            fail(user['id'])
+        db.execute('UPDATE vault_settings SET idle_minutes = ? WHERE user_id = ?', (minutes, user['id']))
+        expires_at = grant_expires_at(user)
+    return jsonify(ok=True, idle_seconds=minutes * 60, vault_expires_at=expires_at)
 
 
 @api.post('/vault/password')

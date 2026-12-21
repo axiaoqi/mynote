@@ -55,6 +55,37 @@ def test_private_notes_crud_isolation_and_csrf(app, client):
     assert client.get('/api/notes?space=private&q=邮箱').get_json()['notes'] == []
 
 
+def test_auto_lock_time_is_per_user_needs_access_password_and_applies_to_current_unlocks(app, client, monkeypatch):
+    clock = [100000]
+    monkeypatch.setattr('mynote.vault.now', lambda: clock[0])
+    register(client)
+    assert client.get('/api/vault').get_json()['idle_seconds'] == 300
+    assert api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': 15, 'password': 'x'}).status_code == 409
+    setup_vault(client)
+    add_entry(client)
+    for bad in (0, 7, 61, 'abc', None):
+        assert api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': bad, 'password': 'vault-pass123'}).status_code == 400
+    assert api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': 15, 'password': 'wrong-pass'}).get_json()['code'] == 'verification_failed'
+    assert client.get('/api/vault').get_json()['idle_seconds'] == 300
+    saved = api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': 15, 'password': 'vault-pass123'}).get_json()
+    assert saved['idle_seconds'] == 900 and saved['vault_expires_at'] == clock[0] + 900
+    listing = client.get('/api/notes?space=private&q=邮箱').get_json()
+    assert listing['vault_idle_seconds'] == 900 and listing['vault_expires_at'] == clock[0] + 900
+    other = app.test_client()
+    register(other, 'family')
+    assert other.get('/api/vault').get_json()['idle_seconds'] == 300, 'the setting belongs to one user'
+    clock[0] += 899
+    assert client.get('/api/notes?space=private&q=邮箱').status_code == 200
+    clock[0] += 1
+    assert client.get('/api/notes?space=private&q=邮箱').status_code == 423
+    # Shortening the time also shortens the current unlock.
+    assert api_request(client, 'POST', '/api/vault/unlock', json={'password': 'vault-pass123'}).status_code == 200
+    clock[0] += 120
+    assert api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': 1, 'password': 'vault-pass123'}).get_json()['vault_expires_at'] is None
+    assert client.get('/api/notes?space=private&q=邮箱').status_code == 423
+    assert client.get('/api/notes?q=邮箱').get_json()['vault_idle_seconds'] is None
+
+
 def test_idle_timeout_is_server_enforced_reads_do_not_extend_and_replay_fails(app, client, monkeypatch):
     clock = [100000]
     monkeypatch.setattr('mynote.vault.now', lambda: clock[0])

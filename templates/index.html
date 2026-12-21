@@ -318,8 +318,16 @@
           </section>
           <section class="settings-section">
             <h4>账号密码</h4>
-            <p class="settings-hint">使用独立密码访问，连续 5 分钟未使用后自动锁定。里面可正常新建分组和便签，使用现有富文本编辑器，内容正常参与导出。</p>
+            <p class="settings-hint">使用独立密码访问，连续 <span id="vault-idle-label">5 分钟</span>未使用后自动锁定。里面可正常新建分组和便签，使用现有富文本编辑器，内容正常参与导出。</p>
             <div class="settings-actions"><button id="vault-settings-open" class="secondary-button" type="button">设置或修改访问密码</button></div>
+            <form id="vault-idle-form" class="settings-form hidden">
+              <div class="field-grid">
+                <label class="field">自动锁定时间<select name="idle_minutes"><option value="1">1 分钟</option><option value="3">3 分钟</option><option value="5" selected>5 分钟</option><option value="10">10 分钟</option><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select></label>
+                <label class="field">访问密码<input name="password" type="password" autocomplete="off" maxlength="128" required></label>
+              </div>
+              <p class="form-error" aria-live="polite"></p>
+              <div class="settings-actions"><button class="secondary-button" type="submit">保存锁定时间</button></div>
+            </form>
           </section>
         </div>
         <div id="settings-panel-data" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-data" hidden>

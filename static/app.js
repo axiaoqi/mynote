@@ -105,7 +105,7 @@ async function api(url, options = {}) {
     const type = response.headers.get("content-type") || "";
     const data = type.includes("application/json") ? await response.json() : null;
     if (response.ok && scoped && requestEpoch !== state.sessionEpoch) throw new ApiError("页面已切换，请重试", 0, { code: "stale_response" });
-    if (response.ok && /^\/api\/notes(?:[/?]|$)/.test(url) && data && Object.hasOwn(data, "vault_expires_at") && typeof syncPrivateExpiry === "function") syncPrivateExpiry(data.vault_expires_at);
+    if (response.ok && /^\/api\/notes(?:[/?]|$)/.test(url) && data && Object.hasOwn(data, "vault_expires_at") && typeof syncPrivateExpiry === "function") syncPrivateExpiry(data.vault_expires_at, data.vault_idle_seconds);
     if (data?.csrf_token) state.csrf = data.csrf_token;
     if (!response.ok) {
       if (data?.code === "vault_locked" && typeof lockPrivateArea === "function") lockPrivateArea(false);

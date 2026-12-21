@@ -142,6 +142,10 @@ async function openPage(browser, viewport) {
     window.calls = [];
     window.pending = {};
     window.mfaEnabled = true;
+    window.vaultIdle = 300;
+    // Stand-ins for the private-area page code in secure-data.js.
+    window.setVaultIdle = seconds => { window.pageIdle = seconds; };
+    window.syncPrivateExpiry = () => {};
     state.user = { id: 1, display_name: '测试管理员', username: 'owner', is_admin: true, is_active: true };
     flushSave = async () => true;
     // Requests named in window.pending wait until the test calls release(url).
@@ -149,7 +153,10 @@ async function openPage(browser, viewport) {
     const hold = url => window.pending[url] ? new Promise(resolve => { window.pending[url] = resolve; }) : null;
     api = async (url, options = {}) => {
       window.calls.push(`${options.method || 'GET'} ${url}`);
+      const vaultIdle = window.vaultIdle;  // what the server held when the request was sent
       await hold(url);
+      if (url === '/api/vault') return { configured: true, unlocked: false, idle_seconds: vaultIdle };
+      if (url === '/api/vault/idle') { window.vaultIdle = options.body.idle_minutes * 60; return { ok: true, idle_seconds: window.vaultIdle, vault_expires_at: null }; }
       if (url === '/api/mfa') return { enabled: window.mfaEnabled, recovery_codes_remaining: 5 };
       if (url === '/api/mfa/disable') { window.mfaEnabled = false; return {}; }
       if (url === '/api/backups') return { config: { enabled: false, interval_days: 1, time_of_day: '03:00', retention_days: 30, password_set: true, directory: 'instance/backups/owner_1/' }, files: [] };
@@ -227,6 +234,25 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       await page.waitForFunction(() => document.querySelector('#backup-form .form-error').textContent);
       assert.equal(await page.locator('#backup-form .form-error').textContent(), '两次输入的 ZIP 密码不一致');
       assert.equal(await page.evaluate(() => window.calls.includes('PUT /api/backups')), false);
+
+      // A status refresh that answers late undoes neither a newer save nor an unsaved pick.
+      await page.locator('#settings-tab-security').click();
+      const idle = page.locator('#vault-idle-form');
+      await idle.waitFor({ state: 'visible' });
+      await page.evaluate(() => { window.pending['/api/vault'] = true; window.slowRefresh = refreshVaultIdle(); });
+      await idle.locator('select').selectOption('30');
+      await idle.locator('input[name="password"]').fill('private-password123');
+      await idle.locator('button').click();
+      await page.waitForFunction(() => document.querySelector('#vault-idle-label').textContent === '30 分钟');
+      await page.evaluate(() => { release('/api/vault'); return window.slowRefresh; });
+      assert.equal(await page.locator('#vault-idle-label').textContent(), '30 分钟', 'a late refresh does not undo a newer save');
+      assert.equal(await idle.locator('select').inputValue(), '30');
+      assert.equal(await page.evaluate(() => window.pageIdle), 1800);
+      await page.evaluate(() => { window.pending['/api/vault'] = true; window.slowRefresh = refreshVaultIdle(); });
+      await idle.locator('select').selectOption('60');
+      await page.evaluate(() => { release('/api/vault'); return window.slowRefresh; });
+      assert.equal(await idle.locator('select').inputValue(), '60', 'a late refresh keeps an unsaved pick');
+      await idle.locator('input[name="password"]').fill('private-password123');
 
       // Closing clears typed secrets and old errors.
       await page.locator('#settings-close').click();

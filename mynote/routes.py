@@ -563,7 +563,7 @@ def sync_revision():
 @login_required
 def list_notes():
     private = _private_scope()
-    from .vault import grant_expires_at
+    from .vault import grant_expires_at, idle_seconds
     expires_at = grant_expires_at(request.current_user)
     user_id = request.current_user["id"]
     trash = request.args.get("trash", "0") == "1"
@@ -600,7 +600,8 @@ def list_notes():
         "ORDER BY is_pinned DESC, updated_at DESC, id DESC LIMIT 1000",
         params,
     ).fetchall()
-    result = dict(notes=[_note_json(row, detail=False) for row in rows], vault_expires_at=expires_at)
+    result = dict(notes=[_note_json(row, detail=False) for row in rows], vault_expires_at=expires_at,
+                  vault_idle_seconds=idle_seconds(user_id) if expires_at else None)
     return jsonify(result)
 
 

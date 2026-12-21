@@ -23,7 +23,7 @@ const controls = [
   '#mfa-settings-form', '#mfa-setup-button', '#mfa-binding-form', '#mfa-recovery-panel',
   '#import-button', '[data-export="markdown"]', '[data-export="json"]', '[data-export="backup"]',
   '#vault-settings-open', '#backup-form input[name="time_of_day"]', '#backup-form input[name="password"]',
-  '#backup-now', '#backup-refresh', '#backup-files', '#admin-section', '#registration-toggle',
+  '#backup-now', '#backup-refresh', '#backup-files', '#admin-section', '#registration-toggle', '#vault-idle-form',
   '#admin-user-list', '#logout-button',
 ];
 
@@ -47,6 +47,7 @@ for (const viewport of viewports) {
           api = async url => {
             window.requests.push(url);
             if (url === '/api/mfa') return { enabled: false, recovery_codes_remaining: 0 };
+            if (url === '/api/vault') return { configured: true, unlocked: false, idle_seconds: 600 };
             if (url === '/api/backups') return { config: { enabled: false, interval_days: 1, time_of_day: '03:00', retention_days: 30, password_set: false, directory: 'instance/backups/tester_1/' }, files: [] };
             if (url === '/api/admin/users') return { registration_open: true, users: [state.user, { id: 2, username: 'member', display_name: '家庭成员', is_active: true }] };
             throw new Error(`unexpected request ${url}`);
@@ -64,7 +65,9 @@ for (const viewport of viewports) {
         assert.equal(await page.locator('#profile-form input[name="display_name"]').inputValue(), '测试成员');
         assert.match(await page.locator('#backup-directory').textContent(), /tester_1/);
         const requests = await page.evaluate(() => window.requests);
-        assert.ok(requests.includes('/api/mfa') && requests.includes('/api/backups'));
+        assert.ok(requests.includes('/api/mfa') && requests.includes('/api/backups') && requests.includes('/api/vault'));
+        assert.equal(await page.locator('#vault-idle-form select').inputValue(), '10', 'the saved auto-lock time is preselected');
+        assert.equal(await page.locator('#vault-idle-label').textContent(), '10 分钟');
         assert.equal(requests.includes('/api/admin/users'), isAdmin);
 
         // Each visible tab shows exactly its own panel, and every panel fits the dialog.
