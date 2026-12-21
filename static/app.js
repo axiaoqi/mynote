@@ -58,7 +58,7 @@ const els = {
   groupActionMenu: $("#group-action-menu"), groupMenuRename: $("#group-menu-rename"), groupMenuDelete: $("#group-menu-delete"),
   noteList: $("#note-list"), listEmpty: $("#note-list-empty"), search: $("#search-input"), clearSearch: $("#clear-search"),
   emptyTrash: $("#empty-trash-button"), editorEmpty: $("#editor-empty"), editorShell: $("#editor-shell"),
-  content: $("#note-content"), saveState: $("#save-state"),
+  content: $("#note-content"), editorDocument: $(".editor-document"), saveState: $("#save-state"),
   updated: $("#updated-time"), groupSelect: $("#editor-group-select"),
   pin: $("#pin-button"), normalActions: $(".normal-actions"), trashActions: $(".trash-actions"), toolbar: $("#toolbar"),
   imageInput: $("#image-input"), importInput: $("#import-input"), toast: $("#toast-region"),
@@ -399,10 +399,10 @@ async function checkSync() {
     state.notes = notes;
     state.currentGroup = view;
     if (changed) {
-      const scrollTop = els.content.scrollTop;
+      const scrollTop = els.editorDocument.scrollTop;
       state.currentNote = note;
       renderEditor();
-      els.content.scrollTop = scrollTop;
+      els.editorDocument.scrollTop = scrollTop;
     }
     renderGroups();
     renderGroupSelect();
@@ -693,6 +693,7 @@ function renderEditor() {
   els.editorEmpty.classList.add("hidden");
   els.editorShell.classList.remove("hidden");
   els.content.innerHTML = note.content_html || "";
+  els.editorDocument.scrollTop = 0;
   els.groupSelect.value = note.group_id ?? "";
   updatePinButton(note.is_pinned);
   els.updated.textContent = `更新于 ${formatTime(note.updated_at, true)}`;
@@ -727,7 +728,8 @@ async function newNote() {
     renderEditor();
     mobileView("editor");
     persistLocation();
-    els.content.focus();
+    // Programmatic focus must not let the browser scroll the editor away from its top padding.
+    els.content.focus({ preventScroll: true });
   } catch (error) { toast(error.message, "error"); }
 }
 
@@ -951,7 +953,7 @@ async function uploadImage(file) {
   els.saveState.textContent = "上传图片…"; els.saveState.className = "save-state saving";
   try {
     const data = await api(`/api/notes/${state.currentNote.id}/attachments`, { method: "POST", body: form });
-    els.content.focus();
+    els.content.focus({ preventScroll: true });
     document.execCommand("insertHTML", false, `<img src="${data.attachment.url}" alt="${escapeHtml(data.attachment.original_name)}" data-attachment-id="${data.attachment.id}"><p><br></p>`);
     markUnsaved();
   } catch (error) { toast(error.message, "error"); }
@@ -1034,7 +1036,7 @@ function insertEditorLink() {
     toast("请输入有效的 http://、https:// 或 mailto: 链接", "error");
     return false;
   }
-  els.content.focus();
+  els.content.focus({ preventScroll: true });
   selection.removeAllRanges();
   selection.addRange(range);
   // A collapsed selection needs visible text; selected text keeps its formatting.
@@ -1227,7 +1229,7 @@ function bindEvents() {
   }, { passive: false });
   els.toolbar.addEventListener("click", event => {
     const button = event.target.closest("button"); if (!button || !state.currentNote) return;
-    els.content.focus();
+    els.content.focus({ preventScroll: true });
     if (button.dataset.cmd) document.execCommand(button.dataset.cmd, false, button.dataset.value || null);
     else if (button.dataset.special === "link") {
       if (!insertEditorLink()) return;

@@ -201,8 +201,9 @@ body.sorting-groups { user-select: none; cursor: grabbing; }
 .toolbar button sub { font-size: 10px; line-height: 0; }
 .toolbar button svg { width: 17px; height: 17px; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .toolbar-divider { flex: none; width: 1px; height: 17px; margin: 0 5px; background: #e1e1e4; }
-.editor-document { width: 100%; min-height: 0; flex: 1; margin: 0 auto; padding: 28px var(--document-gutter) 100px; overflow-y: auto; }
-.note-content { min-height: calc(100vh - 185px); padding: 10px 0 22px; outline: none; font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
+/* The editable area fills the scroller instead of sizing from 100vh, so an empty note never overflows. */
+.editor-document { width: 100%; min-height: 0; flex: 1; display: flex; flex-direction: column; margin: 0 auto; padding: 28px var(--document-gutter) 100px; overflow-y: auto; }
+.note-content { flex: 1 0 auto; padding: 10px 0 22px; outline: none; font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; }
 .note-content:empty::before { content: attr(data-placeholder); color: #c1c2c5; pointer-events: none; }
 .note-content p { margin: 0 0 .8em; }
 .note-content h1, .note-content h2, .note-content h3 { margin: 1em 0 .5em; line-height: 1.35; }
@@ -332,7 +333,7 @@ body.sorting-groups { user-select: none; cursor: grabbing; }
   .toolbar { width: 100%; min-width: 0; max-width: 100%; margin-inline: 0; padding-inline: 10px 28px; cursor: grab; }
   .toolbar:active { cursor: grabbing; }
   .editor-document { width: 100%; padding: 23px 20px calc(70px + env(safe-area-inset-bottom)); }
-  .note-content { min-height: calc(100vh - 195px); font-size: 16px; }
+  .note-content { font-size: 16px; }
   .settings-modal { width: 96vw; max-height: 92vh; }
   .settings-body { max-height: calc(92vh - 64px); }
   .settings-form, .password-grid { align-items: stretch; flex-direction: column; }
