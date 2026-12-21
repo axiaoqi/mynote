@@ -65,8 +65,7 @@ const els = {
   inputDialog: $("#input-dialog"), inputDialogForm: $("#input-dialog-form"), inputDialogTitle: $("#input-dialog-title"),
   inputDialogField: $("#input-dialog-field"), inputDialogError: $("#input-dialog-error"),
   confirmDialog: $("#confirm-dialog"), confirmTitle: $("#confirm-title"), confirmMessage: $("#confirm-message"),
-  settings: $("#settings-dialog"), adminSection: $("#admin-section"), adminUsers: $("#admin-user-list"),
-  registrationToggle: $("#registration-toggle"), conflict: $("#conflict-dialog"),
+  settings: $("#settings-dialog"), conflict: $("#conflict-dialog"),
 };
 
 class ApiError extends Error {
@@ -960,57 +959,6 @@ async function uploadImage(file) {
   finally { els.imageInput.value = ""; }
 }
 
-// The last settings tab stays selected for this page session.
-let settingsTab = "account";
-
-function settingsTabs() { return $$("#settings-tabs [role='tab']"); }
-
-function selectSettingsTab(name, focus = false) {
-  const visible = settingsTabs().filter(tab => !tab.hidden);
-  const target = visible.find(tab => tab.dataset.settingsTab === name) || visible[0];
-  for (const tab of settingsTabs()) {
-    const selected = tab === target;
-    tab.setAttribute("aria-selected", String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    $(`#${tab.getAttribute("aria-controls")}`).hidden = !selected;
-  }
-  settingsTab = target.dataset.settingsTab;
-  $("#settings-dialog .settings-body").scrollTop = 0;
-  if (focus) target.focus();
-}
-
-function switchSettingsTab(name, focus = false) {
-  // Pending recovery codes and running security requests keep the security tab in view.
-  if (name !== settingsTab && !canCloseSecurity()) return;
-  selectSettingsTab(name, focus);
-}
-
-async function openSettings() {
-  $("#profile-form input[name='display_name']").value = state.user.display_name;
-  $("#settings-tab-family").hidden = !state.user.is_admin;
-  els.adminSection.classList.toggle("hidden", !state.user.is_admin);
-  selectSettingsTab(settingsTab);
-  els.settings.showModal();
-  await refreshMfa();
-  if (typeof refreshBackupSettings === "function") await refreshBackupSettings();
-  if (state.user.is_admin) {
-    try {
-      const data = await api("/api/admin/users");
-      els.registrationToggle.checked = data.registration_open;
-      renderAdminUsers(data.users);
-    } catch (error) { toast(error.message, "error"); }
-  }
-}
-
-function renderAdminUsers(users) {
-  els.adminUsers.innerHTML = users.map(user => `
-    <div class="admin-user">
-      <span class="avatar">${escapeHtml([...user.display_name][0] || "?")}</span>
-      <span class="user-copy"><strong>${escapeHtml(user.display_name)} ${user.is_admin ? '<span class="admin-badge">管理员</span>' : ""}</strong><small>@${escapeHtml(user.username)}</small></span>
-      ${user.id === state.user.id ? '<small>当前账号</small>' : `<label class="switch-row" title="启用账号"><input type="checkbox" data-user-active="${user.id}" ${user.is_active ? "checked" : ""}><span class="switch"></span></label>`}
-    </div>`).join("");
-}
-
 async function importFile(file) {
   if (!file) return;
   const form = new FormData(); form.append("file", file);
@@ -1269,60 +1217,6 @@ function bindEvents() {
   $("#open-sidebar").addEventListener("click", () => mobileView("sidebar"));
   $("#sidebar-close").addEventListener("click", () => mobileView("list"));
   $("#back-to-list").addEventListener("click", backToList);
-  $("#user-menu-button").addEventListener("click", openSettings);
-  $("#settings-close").addEventListener("click", () => {
-    if (canCloseSecurity()) els.settings.close();
-  });
-  $("#settings-tabs").addEventListener("click", event => {
-    const tab = event.target.closest("[role='tab']");
-    if (tab) switchSettingsTab(tab.dataset.settingsTab);
-  });
-  $("#settings-tabs").addEventListener("keydown", event => {
-    const tabs = settingsTabs().filter(tab => !tab.hidden);
-    const index = tabs.findIndex(tab => tab.dataset.settingsTab === settingsTab);
-    const next = { ArrowRight: index + 1, ArrowDown: index + 1, ArrowLeft: index - 1, ArrowUp: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    switchSettingsTab(tabs[(next + tabs.length) % tabs.length].dataset.settingsTab, true);
-  });
-  $("#import-button").addEventListener("click", () => els.importInput.click());
-  els.importInput.addEventListener("change", () => importFile(els.importInput.files[0]));
-
-  $("#profile-form").addEventListener("submit", async event => {
-    event.preventDefault();
-    try {
-      const displayName = new FormData(event.target).get("display_name");
-      const data = await api("/api/account", { method: "PATCH", body: { display_name: displayName } });
-      state.user = data.user; $("#user-display-name").textContent = data.user.display_name; $("#user-avatar").textContent = [...data.user.display_name][0]; toast("昵称已更新");
-    } catch (error) { toast(error.message, "error"); }
-  });
-  $("#password-form").addEventListener("submit", async event => {
-    event.preventDefault();
-    try {
-      if (!(await flushSave())) return;
-      const body = Object.fromEntries(new FormData(event.target));
-      Object.assign(body, factorBody(body.factor));
-      await api("/api/account", { method: "PATCH", body }); event.target.reset(); toast("密码已更新");
-    } catch (error) { toast(error.message, "error"); }
-  });
-  $("#logout-button").addEventListener("click", async () => {
-    if (!canCloseSecurity()) return;
-    if (!(await flushSave())) return;
-    try {
-      await api("/api/logout", { method: "POST" });
-      await api("/api/session");
-    } catch (_) {}
-    els.settings.close(); showAuth();
-  });
-  els.registrationToggle.addEventListener("change", async () => {
-    try { const data = await api("/api/admin/registration", { method: "PATCH", body: { open: els.registrationToggle.checked } }); state.registrationOpen = data.registration_open; toast(data.registration_open ? "已开放注册" : "已关闭注册"); }
-    catch (error) { els.registrationToggle.checked = !els.registrationToggle.checked; toast(error.message, "error"); }
-  });
-  els.adminUsers.addEventListener("change", async event => {
-    const input = event.target.closest("[data-user-active]"); if (!input) return;
-    try { await api(`/api/admin/users/${input.dataset.userActive}`, { method: "PATCH", body: { is_active: input.checked } }); toast(input.checked ? "账号已启用" : "账号已停用"); }
-    catch (error) { input.checked = !input.checked; toast(error.message, "error"); }
-  });
 
   els.conflict.addEventListener("cancel", event => event.preventDefault());
   $("#conflict-load").addEventListener("click", () => {
@@ -1371,9 +1265,29 @@ function bindEvents() {
 
 const securityUi = { busy: false, codesPending: false };
 
-function factorBody(value = "") {
-  const factor = String(value).trim();
-  return /^[0-9]{6}$/.test(factor) ? { code: factor } : { recovery_code: factor };
+// One way to run a form action: lock its buttons while it runs, show an error in the
+// container's .form-error (or a toast when it has none), and toast `success` when done.
+// The action returns false when it stopped early on purpose, which skips the success toast.
+// With `security`, the action also counts as a running security request (see securityUi).
+async function runForm(container, action, { success = "", security = false } = {}) {
+  if (container.dataset.busy === "true" || (security && securityUi.busy)) return;
+  container.dataset.busy = "true";
+  if (security) securityUi.busy = true;
+  const buttons = [...container.querySelectorAll("button")];
+  const wasDisabled = buttons.map(button => button.disabled);
+  const error = $(".form-error", container);
+  buttons.forEach(button => button.disabled = true);
+  if (error) error.textContent = "";
+  try {
+    if ((await action()) !== false && success) toast(success);
+  } catch (failure) {
+    if (error) error.textContent = failure.message;
+    else toast(failure.message, "error");
+  } finally {
+    delete container.dataset.busy;
+    if (security) securityUi.busy = false;
+    buttons.forEach((button, index) => button.disabled = wasDisabled[index]);
+  }
 }
 
 function showMfaLogin() {
@@ -1389,61 +1303,6 @@ function showMfaLogin() {
   $("input[name='code']", form).focus();
 }
 
-async function refreshMfa() {
-  const buttons = ["#mfa-setup-button", "#mfa-codes-button", "#mfa-disable-button"];
-  buttons.forEach(id => $(id).disabled = true);
-  try {
-    const data = await api("/api/mfa");
-    $("#mfa-status").textContent = data.enabled
-      ? `已开启 · 剩余 ${data.recovery_codes_remaining} 个恢复码。更换验证器请先关闭，再重新绑定。`
-      : "尚未开启";
-    $("#mfa-setup-button").classList.toggle("hidden", data.enabled);
-    ["#mfa-codes-button", "#mfa-disable-button", "#mfa-proof-label", "#password-factor-label"].forEach(id => $(id).classList.toggle("hidden", !data.enabled));
-    $("#mfa-proof-label input").required = data.enabled;
-    $("#password-factor-label input").required = data.enabled;
-    buttons.forEach(id => $(id).disabled = false);
-  } catch (error) {
-    $("#mfa-status").textContent = "读取二次验证状态失败，请关闭设置后重试";
-    toast(error.message, "error");
-  }
-}
-
-function clearBinding() {
-  $("#mfa-binding-form").reset();
-  $("#mfa-binding-form").classList.add("hidden");
-  $("#mfa-qr").removeAttribute("src");
-  $("#mfa-secret").value = "";
-}
-
-function displayRecoveryCodes(codes) {
-  securityUi.codesPending = true;
-  $("#mfa-recovery-codes").value = codes.join("\n");
-  $("#mfa-recovery-panel").classList.remove("hidden");
-  $("#mfa-recovery-panel").scrollIntoView({ block: "nearest" });
-}
-
-function canCloseSecurity() {
-  if (securityUi.busy) { toast("正在处理安全设置，请稍候"); return false; }
-  if (securityUi.codesPending) { toast("请先保存恢复码，并点击“我已安全保存”"); return false; }
-  return true;
-}
-
-async function securitySubmit(form, action) {
-  if (securityUi.busy) return;
-  securityUi.busy = true;
-  const buttons = [...form.querySelectorAll("button")];
-  buttons.forEach(button => button.disabled = true);
-  $(".form-error", form).textContent = "";
-  try {
-    await action();
-  } catch (error) {
-    $(".form-error", form).textContent = error.message;
-  } finally {
-    securityUi.busy = false;
-    buttons.forEach(button => button.disabled = false);
-  }
-}
-
 function bindSecurityEvents() {
   const loginForm = $("#mfa-login-form");
   $("#mfa-use-recovery").addEventListener("change", event => {
@@ -1455,83 +1314,18 @@ function bindSecurityEvents() {
   });
   loginForm.addEventListener("submit", event => {
     event.preventDefault();
-    securitySubmit(loginForm, async () => {
+    runForm(loginForm, async () => {
       const value = $("input[name='code']", loginForm).value.trim();
       const body = $("#mfa-use-recovery").checked ? { recovery_code: value } : { code: value };
       const data = await api("/api/mfa/login", { method: "POST", body });
       loginForm.reset();
       await enterApp(data.user);
-    });
+    }, { security: true });
   });
   $("#mfa-login-back").addEventListener("click", async () => {
     if (securityUi.busy) return;
     try { await api("/api/mfa/cancel", { method: "POST" }); showAuth(); }
     catch (error) { toast(error.message, "error"); }
-  });
-  $("#mfa-settings-form").addEventListener("submit", event => {
-    event.preventDefault();
-    if (securityUi.codesPending) { toast("请先保存当前恢复码"); return; }
-    const action = event.submitter?.value;
-    if (!["setup", "disable", "recovery-codes"].includes(action)) return;
-    if (action === "disable" && !window.confirm("关闭后，登录将只需密码。确定关闭二次验证？")) return;
-    if (action === "recovery-codes" && !window.confirm("重新生成后，所有旧恢复码立即失效。继续？")) return;
-    const form = event.target;
-    securitySubmit(form, async () => {
-      if (!(await flushSave())) return;
-      const body = Object.fromEntries(new FormData(form));
-      Object.assign(body, factorBody(body.factor));
-      const data = await api(`/api/mfa/${action}`, { method: "POST", body });
-      form.reset();
-      clearBinding();
-      if (action === "setup") {
-        $("#mfa-secret").value = data.secret;
-        $("#mfa-qr").src = data.qr_code;
-        $("#mfa-binding-form .form-error").textContent = "";
-        $("#mfa-binding-form").classList.remove("hidden");
-        $("#mfa-binding-form input[name='code']").focus();
-      } else {
-        await refreshMfa();
-        if (data.recovery_codes) displayRecoveryCodes(data.recovery_codes);
-        toast(action === "disable" ? "二次验证已关闭，其他设备已退出" : "恢复码已更新，其他设备已退出");
-      }
-    });
-  });
-  $("#mfa-binding-form").addEventListener("submit", event => {
-    event.preventDefault();
-    const form = event.target;
-    securitySubmit(form, async () => {
-      if (!(await flushSave())) return;
-      const data = await api("/api/mfa/enable", { method: "POST", body: Object.fromEntries(new FormData(form)) });
-      clearBinding();
-      await refreshMfa();
-      displayRecoveryCodes(data.recovery_codes);
-      toast("二次验证已开启，其他设备已退出");
-    });
-  });
-  $("#mfa-download-codes").addEventListener("click", () => {
-    const content = `MyNote 恢复码 · ${state.user.username}\n每个只能使用一次，请单独安全保存。\n\n${$("#mfa-recovery-codes").value}\n`;
-    const url = URL.createObjectURL(new Blob([content], { type: "text/plain;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url; link.download = "mynote-recovery-codes.txt";
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-  $("#mfa-ack-codes").addEventListener("click", () => {
-    securityUi.codesPending = false;
-    $("#mfa-recovery-codes").value = "";
-    $("#mfa-recovery-panel").classList.add("hidden");
-  });
-  els.settings.addEventListener("cancel", event => { if (!canCloseSecurity()) event.preventDefault(); });
-  els.settings.addEventListener("close", () => {
-    clearBinding();
-    $("#mfa-settings-form").reset();
-    $("#password-form").reset();
-    $("#mfa-recovery-codes").value = "";
-    $("#mfa-recovery-panel").classList.add("hidden");
-    securityUi.codesPending = false;
-  });
-  window.addEventListener("beforeunload", event => {
-    if (securityUi.codesPending || securityUi.busy) { event.preventDefault(); event.returnValue = ""; }
   });
 }
 

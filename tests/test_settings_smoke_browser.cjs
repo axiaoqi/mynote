@@ -14,6 +14,7 @@ const html = read('templates/index.html')
   .replace(/<script[\s\S]*?<\/script>/g, '').replace(/<link[^>]*>/g, '');
 const appScript = read('static/app.js')
   .replace(/bindEvents\(\);\s*bindSecurityEvents\(\);\s*bootstrap\(\);\s*$/, '');
+const settingsScript = read('static/settings.js');
 const secureScript = read('static/secure-data.js');
 
 // Selectors that the refactor must keep, whatever section or tab they end up in.
@@ -53,6 +54,7 @@ for (const viewport of viewports) {
           bindEvents();
           bindSecurityEvents();
         }, isAdmin);
+        await page.addScriptTag({ content: settingsScript });
         await page.addScriptTag({ content: secureScript });
         await page.evaluate(() => openSettings());
 

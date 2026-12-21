@@ -260,7 +260,8 @@ details.settings-section { display: block; }
 .settings-status { color: var(--ink-soft); font-size: var(--fs-sm); }
 .settings-notice { padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); }
 /* Error lines stay in the page for screen readers but take no room until they have text. */
-.settings-form .form-error { min-height: 0; margin: 0; }
+.settings-section .form-error { min-height: 0; margin: 0; }
+.field-inline .form-error { grid-column: 1 / -1; }
 
 /* Forms: fields stack with one gap, actions wrap in a row at the end. Labels wrap their input. */
 .settings-form, .settings-stack { display: grid; gap: 12px; }

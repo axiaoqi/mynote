@@ -13,6 +13,7 @@ const html = read('templates/index.html')
   .replace(/<script[\s\S]*?<\/script>/g, '').replace(/<link[^>]*>/g, '');
 const script = read('static/app.js')
   .replace(/bindEvents\(\);\s*bindSecurityEvents\(\);\s*bootstrap\(\);\s*$/, '');
+const settingsScript = read('static/settings.js');
 
 test('dialog cancel and close bypass required fields and Escape never reuses a prior confirmation', async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -68,12 +69,14 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 108
             window.registrationOpen = options.body.open;
             return { registration_open: window.registrationOpen };
           }
+          if (url === '/api/backups') return { config: { enabled: false, interval_days: 1, time_of_day: '03:00', retention_days: 30, password_set: false }, files: [] };
           return { enabled: false };
         };
         bindEvents();
         bindSecurityEvents();
-        await openSettings();
       });
+      await page.addScriptTag({ content: settingsScript });
+      await page.evaluate(() => openSettings());
       const layout = () => page.evaluate(() => {
         const dialog = document.querySelector('#settings-dialog');
         const close = document.querySelector('#settings-close');
@@ -119,6 +122,122 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 108
       await checkClose();
       await page.keyboard.press('Escape');
       assert.equal(await page.locator('#settings-dialog').evaluate(el => el.open), false);
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+// Settings actions share one pattern (runForm): errors stay in the section, buttons lock while a
+// request runs, risky actions use the in-app confirmation, and closing the dialog clears secrets.
+async function openPage(browser, viewport) {
+  const page = await browser.newPage({ viewport });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.setContent(html);
+  await page.addStyleTag({ path: path.join(root, 'static/styles.css') });
+  await page.addScriptTag({ content: script });
+  await page.evaluate(() => {
+    window.calls = [];
+    window.pending = {};
+    window.mfaEnabled = true;
+    state.user = { id: 1, display_name: '测试管理员', username: 'owner', is_admin: true, is_active: true };
+    flushSave = async () => true;
+    // Requests named in window.pending wait until the test calls release(url).
+    window.release = url => { const resolve = window.pending[url]; delete window.pending[url]; resolve(); };
+    const hold = url => window.pending[url] ? new Promise(resolve => { window.pending[url] = resolve; }) : null;
+    api = async (url, options = {}) => {
+      window.calls.push(`${options.method || 'GET'} ${url}`);
+      await hold(url);
+      if (url === '/api/mfa') return { enabled: window.mfaEnabled, recovery_codes_remaining: 5 };
+      if (url === '/api/mfa/disable') { window.mfaEnabled = false; return {}; }
+      if (url === '/api/backups') return { config: { enabled: false, interval_days: 1, time_of_day: '03:00', retention_days: 30, password_set: true, directory: 'instance/backups/owner_1/' }, files: [] };
+      if (url === '/api/admin/users') return { registration_open: true, users: [state.user, { id: 2, username: 'member', display_name: '家庭成员', is_active: true }] };
+      if (url === '/api/account' && options.body.new_password) throw new Error('当前密码不正确');
+      if (url === '/api/account') return { user: { ...state.user, display_name: options.body.display_name } };
+      throw new Error(`unexpected request ${url}`);
+    };
+    bindEvents();
+    bindSecurityEvents();
+  });
+  await page.addScriptTag({ content: settingsScript });
+  return { page, errors };
+}
+
+for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  test(`settings actions share one feedback pattern at ${viewport.width}px`, async () => {
+    const browser = await chromium.launch({ channel: 'msedge', headless: true });
+    try {
+      const { page, errors } = await openPage(browser, viewport);
+
+      // Sections load in parallel: admin users are requested while two-step status is still pending.
+      await page.evaluate(() => { window.pending['/api/mfa'] = true; window.opening = openSettings(); });
+      await page.waitForFunction(() => window.calls.includes('GET /api/admin/users'));
+      assert.ok(await page.evaluate(() => window.calls.includes('GET /api/backups')));
+      await page.evaluate(() => { release('/api/mfa'); return window.opening; });
+      assert.match(await page.locator('#mfa-status').textContent(), /已开启/);
+      assert.equal(await page.locator('#password-factor-label').isVisible(), true, 'two-step state drives the password form');
+
+      // A failed password change reports inside its form, not as a toast, and unlocks the button.
+      await page.locator('#password-form input[name="current_password"]').fill('wrong-password');
+      await page.locator('#password-form input[name="new_password"]').fill('new-password-123');
+      await page.locator('#password-form input[name="factor"]').fill('123456');
+      await page.locator('#password-form button[type="submit"]').click();
+      await page.waitForFunction(() => document.querySelector('#password-form .form-error').textContent);
+      assert.equal(await page.locator('#password-form .form-error').textContent(), '当前密码不正确');
+      assert.equal(await page.locator('#password-form button[type="submit"]').isDisabled(), false);
+      assert.equal(await page.locator('.dialog-toast-region .toast.error').count(), 0);
+
+      // A running save locks the form, so a second submit sends nothing.
+      await page.evaluate(() => { window.pending['/api/account'] = true; });
+      await page.locator('#profile-form input[name="display_name"]').fill('新昵称');
+      await page.locator('#profile-form button[type="submit"]').click();
+      assert.equal(await page.locator('#profile-form button[type="submit"]').isDisabled(), true);
+      await page.evaluate(() => document.querySelector('#profile-form').requestSubmit());
+      await page.evaluate(() => release('/api/account'));
+      await page.waitForFunction(() => state.user.display_name === '新昵称');
+      assert.equal(await page.evaluate(() => window.calls.filter(call => call === 'PATCH /api/account').length), 2, 'one password attempt and one nickname save');
+      assert.equal(await page.locator('#user-display-name').textContent(), '新昵称');
+
+      // Turning two-step verification off asks in the app's own dialog first.
+      await page.locator('#settings-tab-security').click();
+      await page.locator('#mfa-settings-form input[name="current_password"]').fill('owner-password');
+      await page.locator('#mfa-settings-form input[name="factor"]').fill('123456');
+      await page.locator('#mfa-disable-button').click();
+      assert.equal(await page.locator('#confirm-dialog').evaluate(el => el.open), true);
+      await page.locator('#confirm-dialog .secondary-button').click();
+      assert.equal(await page.evaluate(() => window.calls.includes('POST /api/mfa/disable')), false, 'cancel sends nothing');
+      await page.locator('#mfa-disable-button').click();
+      await page.locator('#confirm-button').click();
+      await page.waitForFunction(() => window.calls.includes('POST /api/mfa/disable'));
+      await page.waitForFunction(() => document.querySelector('#mfa-status').textContent === '尚未开启');
+      assert.equal(await page.locator('#password-factor-label').isHidden(), true);
+
+      // Family account switches carry a readable name.
+      await page.locator('#settings-tab-family').click();
+      assert.equal(await page.locator('[data-user-active="2"]').getAttribute('aria-label'), '启用 家庭成员 的账号');
+
+      // A ZIP password mismatch is reported inside the backup form.
+      await page.locator('#settings-tab-data').click();
+      await page.locator('#backup-form input[name="current_password"]').fill('old-zip-password');
+      await page.locator('#backup-form input[name="password"]').fill('zip-password-1');
+      await page.locator('#backup-form input[name="confirm_password"]').fill('zip-password-2');
+      await page.locator('#backup-form button[type="submit"]').click();
+      await page.waitForFunction(() => document.querySelector('#backup-form .form-error').textContent);
+      assert.equal(await page.locator('#backup-form .form-error').textContent(), '两次输入的 ZIP 密码不一致');
+      assert.equal(await page.evaluate(() => window.calls.includes('PUT /api/backups')), false);
+
+      // Closing clears typed secrets and old errors.
+      await page.locator('#settings-close').click();
+      assert.equal(await page.locator('#settings-dialog').evaluate(el => el.open), false);
+      // The dialog's close event runs in its own task.
+      await page.waitForFunction(() => !document.querySelector('#backup-form input[name="password"]').value, null, { timeout: 2000 });
+      const leftovers = await page.evaluate(() => ({
+        secrets: [...document.querySelectorAll('#settings-dialog input[type="password"]')].map(input => input.value).filter(Boolean),
+        errors: [...document.querySelectorAll('#settings-dialog .form-error')].map(error => error.textContent).filter(Boolean),
+      }));
+      assert.deepEqual(leftovers, { secrets: [], errors: [] });
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();
