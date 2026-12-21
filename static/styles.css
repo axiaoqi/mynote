@@ -234,7 +234,7 @@ body.sorting-groups { user-select: none; cursor: grabbing; }
 .settings-modal[open] { display: flex; flex-direction: column; overflow: hidden; }
 .settings-modal > .modal-header { flex: none; padding: 18px 22px; border-bottom: 1px solid var(--line); }
 /* Only the body scrolls, so the header and its close button never move. */
-.settings-body { min-height: 0; padding: 0 22px 28px; overflow-y: auto; }
+.settings-body { min-height: 0; padding: 0 22px 28px; overflow-y: auto; overscroll-behavior: contain; }
 .settings-modal :is(.primary-button, .secondary-button) { font-size: var(--fs-md); }
 
 /* Tabbed settings: a fixed-height dialog so switching tabs never resizes it.
@@ -376,7 +376,7 @@ details.settings-section { display: block; }
   .editor-document { width: 100%; padding: 23px 20px calc(70px + env(safe-area-inset-bottom)); }
   .note-content { font-size: 16px; }
   .settings-modal { width: 96vw; max-height: 92vh; }
-  .settings-tabbed { height: 92vh; }
+  .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .settings-tabs { flex-direction: row; gap: 6px; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--line); background: #fff; overflow: auto hidden; }
   .settings-tab { padding: 7px 14px; border-radius: 16px; }
@@ -384,6 +384,20 @@ details.settings-section { display: block; }
   .settings-body { padding-inline: 18px; }
   .toast-region { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
   .toast { max-width: none; }
+}
+
+/* Phones and short landscape screens: settings fills the screen like a page of its own,
+   clear of notches and the home indicator. dvh follows the browser's own toolbars. */
+@media (max-width: 760px), (max-height: 500px) {
+  .settings-tabbed { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; border-radius: 0; }
+  .settings-tabbed > .modal-header { padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px max(18px, env(safe-area-inset-left)); }
+  .settings-tabbed .dialog-close { width: 40px; height: 40px; font-size: 20px; }
+  .settings-tabbed .settings-tabs { padding-left: max(10px, env(safe-area-inset-left)); }
+  .settings-tabbed .settings-body { padding: 0 max(18px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+  .settings-tabbed .dialog-toast-region { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 760px) {
+  .settings-tabbed .settings-tabs { padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right)); }
 }
 
 @media (max-width: 430px) {

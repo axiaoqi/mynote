@@ -71,6 +71,7 @@ for (const viewport of viewports) {
         const expectedTabs = isAdmin ? ['account', 'security', 'data', 'family'] : ['account', 'security', 'data'];
         assert.deepEqual(await page.$$eval('#settings-tabs [role="tab"]:not([hidden])', tabs => tabs.map(tab => tab.dataset.settingsTab)), expectedTabs);
         const close = await page.locator('#settings-close').boundingBox();
+        const fullScreen = viewport.width <= 760 || viewport.height <= 500;
         for (const name of expectedTabs) {
           await page.locator(`#settings-tab-${name}`).click();
           const shown = await page.$$eval('#settings-dialog [role="tabpanel"]', panels => panels.filter(panel => !panel.hidden).map(panel => panel.id));
@@ -94,6 +95,19 @@ for (const viewport of viewports) {
           assert.ok(layout.dialog.bottom <= viewport.height + 1 && layout.dialog.right <= viewport.width + 1, `dialog ends inside the viewport on ${name}`);
           assert.ok(layout.horizontalScroll <= 1, `settings body never scrolls sideways on ${name}`);
           assert.deepEqual(layout.overflowing, [], `visible controls stay inside the settings body on ${name}`);
+          if (fullScreen) {
+            assert.deepEqual(layout.dialog, { top: 0, left: 0, bottom: viewport.height, right: viewport.width }, `phones and short screens show settings full screen on ${name}`);
+          }
+          // Scrolled to the end, the last control of the tab sits fully inside the scroll area.
+          const reach = await page.evaluate(() => {
+            const body = document.querySelector('#settings-dialog .settings-body');
+            body.scrollTop = body.scrollHeight;
+            const controls = [...body.querySelectorAll('input, button, textarea, a, label')].filter(el => el.getClientRects().length);
+            const last = controls.at(-1).getBoundingClientRect(), area = body.getBoundingClientRect();
+            body.scrollTop = 0;
+            return { last: last.bottom, area: area.bottom };
+          });
+          assert.ok(reach.last <= reach.area + 1, `the last control on ${name} can be scrolled into view`);
         }
 
         // Arrow keys, Home and End move between visible tabs and wrap around.
