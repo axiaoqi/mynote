@@ -81,6 +81,9 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 1440, height: 108
         return { scroll: dialog.scrollTop, top: rect.top, bottom: rect.bottom, reachable: document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === close };
       });
       const initial = await layout();
+      // Family account switches live on the admin-only family tab.
+      await page.locator('#settings-tab-family').click();
+      await checkClose();
       async function checkClose() {
         const current = await layout();
         assert.equal(current.scroll, 0, 'only the settings body may scroll');

@@ -163,6 +163,8 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       await page.waitForFunction(() => !document.querySelector('#vault-unlock-form').classList.contains('hidden'));
       await page.locator('#vault-close').click();
       await page.evaluate(() => openSettings());
+      // Backup settings live on the data tab.
+      await page.locator('#settings-tab-data').click();
       await page.locator('#backup-form input[name="password"]').fill('zip-password123');
       await page.locator('#backup-form input[name="confirm_password"]').fill('zip-password123');
       await page.locator('#backup-form input[name="retention_days"]').fill('7');

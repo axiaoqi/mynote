@@ -960,12 +960,39 @@ async function uploadImage(file) {
   finally { els.imageInput.value = ""; }
 }
 
+// The last settings tab stays selected for this page session.
+let settingsTab = "account";
+
+function settingsTabs() { return $$("#settings-tabs [role='tab']"); }
+
+function selectSettingsTab(name, focus = false) {
+  const visible = settingsTabs().filter(tab => !tab.hidden);
+  const target = visible.find(tab => tab.dataset.settingsTab === name) || visible[0];
+  for (const tab of settingsTabs()) {
+    const selected = tab === target;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    $(`#${tab.getAttribute("aria-controls")}`).hidden = !selected;
+  }
+  settingsTab = target.dataset.settingsTab;
+  $("#settings-dialog .settings-body").scrollTop = 0;
+  if (focus) target.focus();
+}
+
+function switchSettingsTab(name, focus = false) {
+  // Pending recovery codes and running security requests keep the security tab in view.
+  if (name !== settingsTab && !canCloseSecurity()) return;
+  selectSettingsTab(name, focus);
+}
+
 async function openSettings() {
   $("#profile-form input[name='display_name']").value = state.user.display_name;
+  $("#settings-tab-family").hidden = !state.user.is_admin;
+  els.adminSection.classList.toggle("hidden", !state.user.is_admin);
+  selectSettingsTab(settingsTab);
   els.settings.showModal();
   await refreshMfa();
   if (typeof refreshBackupSettings === "function") await refreshBackupSettings();
-  els.adminSection.classList.toggle("hidden", !state.user.is_admin);
   if (state.user.is_admin) {
     try {
       const data = await api("/api/admin/users");
@@ -1245,6 +1272,18 @@ function bindEvents() {
   $("#user-menu-button").addEventListener("click", openSettings);
   $("#settings-close").addEventListener("click", () => {
     if (canCloseSecurity()) els.settings.close();
+  });
+  $("#settings-tabs").addEventListener("click", event => {
+    const tab = event.target.closest("[role='tab']");
+    if (tab) switchSettingsTab(tab.dataset.settingsTab);
+  });
+  $("#settings-tabs").addEventListener("keydown", event => {
+    const tabs = settingsTabs().filter(tab => !tab.hidden);
+    const index = tabs.findIndex(tab => tab.dataset.settingsTab === settingsTab);
+    const next = { ArrowRight: index + 1, ArrowDown: index + 1, ArrowLeft: index - 1, ArrowUp: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    switchSettingsTab(tabs[(next + tabs.length) % tabs.length].dataset.settingsTab, true);
   });
   $("#import-button").addEventListener("click", () => els.importInput.click());
   els.importInput.addEventListener("change", () => importFile(els.importInput.files[0]));

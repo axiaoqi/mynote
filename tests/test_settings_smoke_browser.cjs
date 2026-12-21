@@ -65,23 +65,53 @@ for (const viewport of viewports) {
         assert.ok(requests.includes('/api/mfa') && requests.includes('/api/backups'));
         assert.equal(requests.includes('/api/admin/users'), isAdmin);
 
-        const layout = await page.evaluate(() => {
-          const dialog = document.querySelector('#settings-dialog').getBoundingClientRect();
-          const body = document.querySelector('.settings-body');
-          const bodyRect = body.getBoundingClientRect();
-          const overflowing = [...body.querySelectorAll('input, button, select, textarea, a, label')]
-            .filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
-            .filter(el => { const rect = el.getBoundingClientRect(); return rect.width && (rect.left < bodyRect.left - 1 || rect.right > bodyRect.right + 1); })
-            .map(el => el.id || el.name || el.textContent.trim().slice(0, 20));
-          return {
-            dialog: { top: dialog.top, left: dialog.left, bottom: dialog.bottom, right: dialog.right },
-            horizontalScroll: body.scrollWidth - body.clientWidth, overflowing,
-          };
-        });
-        assert.ok(layout.dialog.top >= 0 && layout.dialog.left >= 0, 'dialog starts inside the viewport');
-        assert.ok(layout.dialog.bottom <= viewport.height + 1 && layout.dialog.right <= viewport.width + 1, 'dialog ends inside the viewport');
-        assert.ok(layout.horizontalScroll <= 1, 'settings body never scrolls sideways');
-        assert.deepEqual(layout.overflowing, [], 'visible controls stay inside the settings body');
+        // Each visible tab shows exactly its own panel, and every panel fits the dialog.
+        const expectedTabs = isAdmin ? ['account', 'security', 'data', 'family'] : ['account', 'security', 'data'];
+        assert.deepEqual(await page.$$eval('#settings-tabs [role="tab"]:not([hidden])', tabs => tabs.map(tab => tab.dataset.settingsTab)), expectedTabs);
+        const close = await page.locator('#settings-close').boundingBox();
+        for (const name of expectedTabs) {
+          await page.locator(`#settings-tab-${name}`).click();
+          const shown = await page.$$eval('#settings-dialog [role="tabpanel"]', panels => panels.filter(panel => !panel.hidden).map(panel => panel.id));
+          assert.deepEqual(shown, [`settings-panel-${name}`]);
+          assert.equal(await page.locator(`#settings-tab-${name}`).getAttribute('aria-selected'), 'true');
+          assert.deepEqual(await page.locator('#settings-close').boundingBox(), close, 'switching tabs never moves or resizes the dialog');
+          const layout = await page.evaluate(() => {
+            const dialog = document.querySelector('#settings-dialog').getBoundingClientRect();
+            const body = document.querySelector('#settings-dialog .settings-body');
+            const bodyRect = body.getBoundingClientRect();
+            const overflowing = [...body.querySelectorAll('input, button, select, textarea, a, label')]
+              .filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
+              .filter(el => { const rect = el.getBoundingClientRect(); return rect.width && (rect.left < bodyRect.left - 1 || rect.right > bodyRect.right + 1); })
+              .map(el => el.id || el.name || el.textContent.trim().slice(0, 20));
+            return {
+              dialog: { top: dialog.top, left: dialog.left, bottom: dialog.bottom, right: dialog.right },
+              horizontalScroll: body.scrollWidth - body.clientWidth, overflowing,
+            };
+          });
+          assert.ok(layout.dialog.top >= 0 && layout.dialog.left >= 0, `dialog starts inside the viewport on ${name}`);
+          assert.ok(layout.dialog.bottom <= viewport.height + 1 && layout.dialog.right <= viewport.width + 1, `dialog ends inside the viewport on ${name}`);
+          assert.ok(layout.horizontalScroll <= 1, `settings body never scrolls sideways on ${name}`);
+          assert.deepEqual(layout.overflowing, [], `visible controls stay inside the settings body on ${name}`);
+        }
+
+        // Arrow keys, Home and End move between visible tabs and wrap around.
+        await page.locator('#settings-tab-account').click();
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'settings-tab-security');
+        await page.keyboard.press('End');
+        assert.equal(await page.locator(`#settings-tab-${expectedTabs.at(-1)}`).getAttribute('aria-selected'), 'true');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await page.locator('#settings-tab-account').getAttribute('aria-selected'), 'true');
+        assert.equal(await page.$$eval('#settings-tabs [tabindex="0"]', tabs => tabs.length), 1, 'only the selected tab is in the tab order');
+
+        // Unsaved recovery codes keep the security tab in view.
+        await page.locator('#settings-tab-security').click();
+        await page.evaluate(() => displayRecoveryCodes(['code-one', 'code-two']));
+        await page.locator('#settings-tab-data').click();
+        assert.equal(await page.locator('#settings-tab-security').getAttribute('aria-selected'), 'true');
+        await page.locator('#mfa-ack-codes').click();
+        await page.locator('#settings-tab-data').click();
+        assert.equal(await page.locator('#settings-tab-data').getAttribute('aria-selected'), 'true');
 
         await page.locator('#settings-close').click();
         assert.equal(await page.locator('#settings-dialog').evaluate(el => el.open), false);

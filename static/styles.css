@@ -237,6 +237,17 @@ body.sorting-groups { user-select: none; cursor: grabbing; }
 .settings-body { min-height: 0; padding: 0 22px 28px; overflow-y: auto; }
 .settings-modal :is(.primary-button, .secondary-button) { font-size: var(--fs-md); }
 
+/* Tabbed settings: a fixed-height dialog so switching tabs never resizes it.
+   Desktop puts the tabs in a left column; phones put them in a row above the panel. */
+.settings-tabbed { width: min(94vw, 820px); height: min(88vh, 680px); }
+.settings-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 160px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.settings-tabs { display: flex; flex-direction: column; gap: 2px; padding: 14px 10px; border-right: 1px solid var(--line); background: var(--sidebar); overflow-y: auto; }
+.settings-tab { flex: none; padding: 9px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-soft); font-size: var(--fs-md); text-align: left; cursor: pointer; }
+.settings-tab:hover { background: #ededee; }
+.settings-tab[aria-selected="true"] { background: #e6e6e8; color: var(--ink); font-weight: 600; }
+.settings-tab:focus-visible { outline: 2px solid #b5b7bd; outline-offset: -2px; }
+.settings-tab[hidden], .settings-panel[hidden] { display: none; }
+
 .settings-section { display: grid; gap: 12px; padding: 20px 0; border-bottom: 1px solid var(--line); }
 .settings-section:last-child { border-bottom: 0; }
 details.settings-section { display: block; }
@@ -364,6 +375,12 @@ details.settings-section { display: block; }
   .editor-document { width: 100%; padding: 23px 20px calc(70px + env(safe-area-inset-bottom)); }
   .note-content { font-size: 16px; }
   .settings-modal { width: 96vw; max-height: 92vh; }
+  .settings-tabbed { height: 92vh; }
+  .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .settings-tabs { flex-direction: row; gap: 6px; padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--line); background: #fff; overflow: auto hidden; }
+  .settings-tab { padding: 7px 14px; border-radius: 16px; }
+  .settings-tab[aria-selected="true"] { background: var(--accent-soft); color: #6f5900; }
+  .settings-body { padding-inline: 18px; }
   .toast-region { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
   .toast { max-width: none; }
 }
