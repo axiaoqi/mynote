@@ -240,18 +240,27 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       const idle = page.locator('#vault-idle-form');
       await idle.waitFor({ state: 'visible' });
       await page.evaluate(() => { window.pending['/api/vault'] = true; window.slowRefresh = refreshVaultIdle(); });
-      await idle.locator('select').selectOption('30');
+      const minutes = idle.locator('input[name="idle_minutes"]');
+      // Out-of-range or fractional minutes are stopped in the page before any request.
+      for (const bad of ['0', '1441', '2.5']) {
+        await minutes.fill(bad);
+        await idle.locator('input[name="password"]').fill('private-password123');
+        await idle.locator('button').click();
+        assert.equal(await minutes.evaluate(input => input.validity.valid), false, `${bad} is refused`);
+      }
+      assert.equal(await page.evaluate(() => window.calls.includes('PUT /api/vault/idle')), false);
+      await minutes.fill('90');
       await idle.locator('input[name="password"]').fill('private-password123');
       await idle.locator('button').click();
-      await page.waitForFunction(() => document.querySelector('#vault-idle-label').textContent === '30 分钟');
+      await page.waitForFunction(() => document.querySelector('#vault-idle-label').textContent === '90 分钟');
       await page.evaluate(() => { release('/api/vault'); return window.slowRefresh; });
-      assert.equal(await page.locator('#vault-idle-label').textContent(), '30 分钟', 'a late refresh does not undo a newer save');
-      assert.equal(await idle.locator('select').inputValue(), '30');
-      assert.equal(await page.evaluate(() => window.pageIdle), 1800);
+      assert.equal(await page.locator('#vault-idle-label').textContent(), '90 分钟', 'a late refresh does not undo a newer save');
+      assert.equal(await minutes.inputValue(), '90');
+      assert.equal(await page.evaluate(() => window.pageIdle), 5400);
       await page.evaluate(() => { window.pending['/api/vault'] = true; window.slowRefresh = refreshVaultIdle(); });
-      await idle.locator('select').selectOption('60');
+      await minutes.fill('120');
       await page.evaluate(() => { release('/api/vault'); return window.slowRefresh; });
-      assert.equal(await idle.locator('select').inputValue(), '60', 'a late refresh keeps an unsaved pick');
+      assert.equal(await minutes.inputValue(), '120', 'a late refresh keeps an unsaved entry');
       await idle.locator('input[name="password"]').fill('private-password123');
 
       // Closing clears typed secrets and old errors.

@@ -55,7 +55,7 @@ def test_private_notes_crud_isolation_and_csrf(app, client):
     assert client.get('/api/notes?space=private&q=邮箱').get_json()['notes'] == []
 
 
-def test_auto_lock_time_is_per_user_needs_access_password_and_applies_to_current_unlocks(app, client, monkeypatch):
+def test_auto_lock_time_is_custom_minutes_per_user_needs_access_password_and_applies_now(app, client, monkeypatch):
     clock = [100000]
     monkeypatch.setattr('mynote.vault.now', lambda: clock[0])
     register(client)
@@ -63,18 +63,20 @@ def test_auto_lock_time_is_per_user_needs_access_password_and_applies_to_current
     assert api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': 15, 'password': 'x'}).status_code == 409
     setup_vault(client)
     add_entry(client)
-    for bad in (0, 7, 61, 'abc', None):
-        assert api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': bad, 'password': 'vault-pass123'}).status_code == 400
-    assert api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': 15, 'password': 'wrong-pass'}).get_json()['code'] == 'verification_failed'
+    for bad in (0, -3, 1441, 7.5, '7.5', '', 'abc', True, None):
+        assert api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': bad, 'password': 'vault-pass123'}).status_code == 400, bad
+    assert api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': 17, 'password': 'wrong-pass'}).get_json()['code'] == 'verification_failed'
     assert client.get('/api/vault').get_json()['idle_seconds'] == 300
-    saved = api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': 15, 'password': 'vault-pass123'}).get_json()
-    assert saved['idle_seconds'] == 900 and saved['vault_expires_at'] == clock[0] + 900
+    for edge in (1440, '1'):  # the longest time, and whole minutes sent as text
+        assert api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': edge, 'password': 'vault-pass123'}).status_code == 200
+    saved = api_request(client, 'PUT', '/api/vault/idle', json={'idle_minutes': 17, 'password': 'vault-pass123'}).get_json()
+    assert saved['idle_seconds'] == 1020 and saved['vault_expires_at'] == clock[0] + 1020
     listing = client.get('/api/notes?space=private&q=邮箱').get_json()
-    assert listing['vault_idle_seconds'] == 900 and listing['vault_expires_at'] == clock[0] + 900
+    assert listing['vault_idle_seconds'] == 1020 and listing['vault_expires_at'] == clock[0] + 1020
     other = app.test_client()
     register(other, 'family')
     assert other.get('/api/vault').get_json()['idle_seconds'] == 300, 'the setting belongs to one user'
-    clock[0] += 899
+    clock[0] += 1019
     assert client.get('/api/notes?space=private&q=邮箱').status_code == 200
     clock[0] += 1
     assert client.get('/api/notes?space=private&q=邮箱').status_code == 423

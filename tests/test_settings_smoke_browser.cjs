@@ -47,7 +47,7 @@ for (const viewport of viewports) {
           api = async url => {
             window.requests.push(url);
             if (url === '/api/mfa') return { enabled: false, recovery_codes_remaining: 0 };
-            if (url === '/api/vault') return { configured: true, unlocked: false, idle_seconds: 600 };
+            if (url === '/api/vault') return { configured: true, unlocked: false, idle_seconds: 7200 };
             if (url === '/api/backups') return { config: { enabled: false, interval_days: 1, time_of_day: '03:00', retention_days: 30, password_set: false, directory: 'instance/backups/tester_1/' }, files: [] };
             if (url === '/api/admin/users') return { registration_open: true, users: [state.user, { id: 2, username: 'member', display_name: '家庭成员', is_active: true }] };
             throw new Error(`unexpected request ${url}`);
@@ -66,8 +66,8 @@ for (const viewport of viewports) {
         assert.match(await page.locator('#backup-directory').textContent(), /tester_1/);
         const requests = await page.evaluate(() => window.requests);
         assert.ok(requests.includes('/api/mfa') && requests.includes('/api/backups') && requests.includes('/api/vault'));
-        assert.equal(await page.locator('#vault-idle-form select').inputValue(), '10', 'the saved auto-lock time is preselected');
-        assert.equal(await page.locator('#vault-idle-label').textContent(), '10 分钟');
+        assert.equal(await page.locator('#vault-idle-form input[name="idle_minutes"]').inputValue(), '120', 'the saved auto-lock time is filled in');
+        assert.equal(await page.locator('#vault-idle-label').textContent(), '2 小时', 'whole hours read as hours');
         assert.equal(requests.includes('/api/admin/users'), isAdmin);
 
         // Each visible tab shows exactly its own panel, and every panel fits the dialog.

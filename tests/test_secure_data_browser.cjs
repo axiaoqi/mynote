@@ -208,8 +208,9 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       // The auto-lock time sits under the access password and needs that password to change.
       const idleForm = page.locator('#vault-idle-form');
       await idleForm.waitFor({ state: 'visible' });
-      assert.equal(await idleForm.locator('select').inputValue(), '5');
-      await idleForm.locator('select').selectOption('10');
+      const minutesInput = idleForm.locator('input[name="idle_minutes"]');
+      assert.equal(await minutesInput.inputValue(), '5');
+      await minutesInput.fill('17');
       await idleForm.locator('input[name="password"]').fill('wrong-password1');
       await idleForm.locator('button').click();
       await page.waitForFunction(() => document.querySelector('#vault-idle-form .form-error').textContent.trim() !== '');
@@ -217,11 +218,11 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
       assert.equal(await idleForm.locator('input[name="password"]').inputValue(), '', 'the access password is not kept after sending');
       await idleForm.locator('input[name="password"]').fill('private-password123');
       await idleForm.locator('button').click();
-      await page.waitForFunction(() => document.querySelector('#vault-idle-label').textContent === '10 分钟');
-      assert.equal(await page.evaluate(() => vaultUi.idleMs), 600000, 'the page timer follows the saved time');
+      await page.waitForFunction(() => document.querySelector('#vault-idle-label').textContent === '17 分钟');
+      assert.equal(await page.evaluate(() => vaultUi.idleMs), 1020000, 'the page timer follows the saved time');
       assert.equal(await page.locator('#vault-idle-form .form-error').textContent(), '');
       assert.match(await page.locator('#settings-dialog .dialog-toast-region').textContent(), /自动锁定时间已保存/);
-      assert.equal(await page.evaluate(async () => (await api('/api/vault')).idle_seconds), 600);
+      assert.equal(await page.evaluate(async () => (await api('/api/vault')).idle_seconds), 1020);
       await page.locator('#private-lock').evaluate(button => button.click());
       await waitUntilLocked(page);
       // Backup settings live on the data tab.

@@ -1273,6 +1273,9 @@ const securityUi = { busy: false, codesPending: false };
 // container's .form-error (or a toast when it has none), and toast `success` when done.
 // The action returns false when it stopped early on purpose, which skips the success toast.
 // With `security`, the action also counts as a running security request (see securityUi).
+// Private-area auto-lock time for display: whole hours read as hours.
+function formatIdleMinutes(minutes) { return minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} 小时` : `${minutes} 分钟`; }
+
 async function runForm(container, action, { success = "", security = false } = {}) {
   if (container.dataset.busy === "true" || (security && securityUi.busy)) return;
   container.dataset.busy = "true";

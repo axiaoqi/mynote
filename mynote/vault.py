@@ -14,9 +14,18 @@ from .routes import api, login_required
 from .security import (SecurityError, atomic, check_limit, current_user_locked,
                        digest, fail, now, require_password)
 
-IDLE_SECONDS = 300  # default auto-lock time; each user can pick one of IDLE_MINUTE_CHOICES
-IDLE_MINUTE_CHOICES = (1, 3, 5, 10, 15, 30, 60)
-MAX_IDLE_SECONDS = max(IDLE_MINUTE_CHOICES) * 60
+IDLE_SECONDS = 300  # default auto-lock time; each user can set whole minutes in the range below
+IDLE_MINUTES_MIN, IDLE_MINUTES_MAX = 1, 1440
+MAX_IDLE_SECONDS = IDLE_MINUTES_MAX * 60
+
+
+def valid_idle_minutes(value):
+    """Whole minutes within the allowed range, as an int, or None. Fractions are refused, not rounded."""
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value)
+    if type(value) is int and IDLE_MINUTES_MIN <= value <= IDLE_MINUTES_MAX:
+        return value
+    return None
 
 
 def init_vault_database():
@@ -153,7 +162,7 @@ def idle_seconds(user_id):
     """The user's auto-lock time in seconds: how long an unlock lasts without private-area use."""
     row = get_db().execute('SELECT idle_minutes FROM vault_settings WHERE user_id = ?', (user_id,)).fetchone()
     minutes = row['idle_minutes'] if row else None
-    return minutes * 60 if minutes in IDLE_MINUTE_CHOICES else IDLE_SECONDS
+    return minutes * 60 if valid_idle_minutes(minutes) else IDLE_SECONDS
 
 
 def grant_expires_at(user):
@@ -209,7 +218,8 @@ def vault_status():
     user = request.current_user
     configured = bool(get_db().execute('SELECT 1 FROM vault_settings WHERE user_id = ?', (user['id'],)).fetchone())
     return jsonify(configured=configured, unlocked=grant_valid(user), idle_seconds=idle_seconds(user['id']),
-                   idle_minute_choices=IDLE_MINUTE_CHOICES, vault_expires_at=grant_expires_at(user))
+                   idle_minutes_min=IDLE_MINUTES_MIN, idle_minutes_max=IDLE_MINUTES_MAX,
+                   vault_expires_at=grant_expires_at(user))
 
 
 @api.put('/vault/idle')
@@ -218,12 +228,9 @@ def vault_idle():
     """Change the auto-lock time. Needs the access password, so a signed-in but locked
     browser cannot stretch how long the next unlock lasts. Applies to current unlocks too."""
     data = request.get_json(silent=True) or {}
-    try:
-        minutes = int(data.get('idle_minutes'))
-    except (TypeError, ValueError):
-        minutes = None
-    if minutes not in IDLE_MINUTE_CHOICES:
-        raise SecurityError('请选择列表中的自动锁定时间', 'invalid_idle_minutes')
+    minutes = valid_idle_minutes(data.get('idle_minutes'))
+    if minutes is None:
+        raise SecurityError(f'自动锁定时间需为 {IDLE_MINUTES_MIN}–{IDLE_MINUTES_MAX} 之间的整数分钟', 'invalid_idle_minutes')
     with atomic() as db:
         user = current_user_locked()
         row = db.execute('SELECT password_hash FROM vault_settings WHERE user_id = ?', (user['id'],)).fetchone()

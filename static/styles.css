@@ -50,7 +50,7 @@ button { color: inherit; }
 .auth-form { display: grid; gap: 17px; }
 label { color: var(--ink-soft); font-size: var(--fs-sm); }
 input, select { outline: none; }
-.auth-form input, .field input, .field select, .small-modal input { display: block; width: 100%; margin-top: 7px; padding: 11px 12px; border: 1px solid var(--field-border); border-radius: 8px; background: #fff; transition: border .15s, box-shadow .15s; }
+.auth-form input, .field input, .small-modal input { display: block; width: 100%; margin-top: 7px; padding: 11px 12px; border: 1px solid var(--field-border); border-radius: 8px; background: #fff; transition: border .15s, box-shadow .15s; }
 input:focus, select:focus { border-color: var(--accent-deep) !important; box-shadow: 0 0 0 3px rgba(242,197,0,.12); }
 .password-field { position: relative; margin-top: 7px; }
 .auth-form .password-field input { margin-top: 0; padding-right: 44px; }
@@ -266,8 +266,7 @@ details.settings-section { display: block; }
 /* Forms: fields stack with one gap, actions wrap in a row at the end. Labels wrap their input. */
 .settings-form, .settings-stack { display: grid; gap: 12px; }
 .field { display: block; min-width: 0; }
-.field input, .field select { font-size: var(--fs-md); }
-.field select { padding-block: 10px; }
+.field input { font-size: var(--fs-md); }
 .field-inline { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 12px; }
 .check-row { display: flex; align-items: center; gap: 8px; }

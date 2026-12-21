@@ -323,9 +323,10 @@
             <div class="settings-actions"><button id="vault-settings-open" class="secondary-button" type="button">设置或修改访问密码</button></div>
             <form id="vault-idle-form" class="settings-form hidden">
               <div class="field-grid">
-                <label class="field">自动锁定时间<select name="idle_minutes"><option value="1">1 分钟</option><option value="3">3 分钟</option><option value="5" selected>5 分钟</option><option value="10">10 分钟</option><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">60 分钟</option></select></label>
-                <label class="field">访问密码<input name="password" type="password" autocomplete="off" maxlength="128" required></label>
+                <label class="field">无操作多久后锁定（分钟）<input name="idle_minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" value="5" required></label>
+                <label class="field">当前访问密码（验证用）<input name="password" type="password" autocomplete="off" maxlength="128" required></label>
               </div>
+              <p class="settings-hint">可填 1–1440 分钟（最长 24 小时）。保存后立即生效，当前已解锁的浏览器也按新时间计算。</p>
               <p class="form-error" aria-live="polite"></p>
               <div class="settings-actions"><button class="secondary-button" type="submit">保存锁定时间</button></div>
             </form>

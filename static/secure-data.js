@@ -165,7 +165,7 @@ async function showVault() {
     $("#vault-unlock-form").classList.toggle("hidden", settingsOnly || !status.configured);
     $("#vault-status").textContent = !status.configured ? "首次使用，请验证登录密码并设置独立访问密码。"
       : settingsOnly ? "修改访问密码需要验证当前访问密码。保存后仍留在设置中。"
-      : `验证独立密码后进入。连续 ${Math.round(vaultUi.idleMs / 60000)} 分钟未使用后自动锁定。`;
+      : `验证独立密码后进入。连续 ${formatIdleMinutes(Math.round(vaultUi.idleMs / 60000))}未使用后自动锁定。`;
   } catch (error) { toast(error.message, "error"); }
 }
 

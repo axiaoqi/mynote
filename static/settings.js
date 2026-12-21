@@ -240,7 +240,7 @@ async function downloadExport(form) {
 // (dataset.dirty) or one saved after the refresh was sent (vaultIdleVersion).
 function renderVaultIdle(status) {
   const minutes = Math.round((status.idle_seconds || 300) / 60), form = $("#vault-idle-form");
-  $("#vault-idle-label").textContent = `${minutes} 分钟`;
+  $("#vault-idle-label").textContent = formatIdleMinutes(minutes);
   form.classList.toggle("hidden", !status.configured);
   if (form.dataset.dirty !== "true") form.elements.idle_minutes.value = String(minutes);
 }
@@ -260,7 +260,7 @@ async function saveVaultIdle(form) {
   const data = await api("/api/vault/idle", { method: "PUT", body });
   delete form.dataset.dirty;
   setVaultIdle(data.idle_seconds);
-  $("#vault-idle-label").textContent = `${body.idle_minutes} 分钟`;
+  $("#vault-idle-label").textContent = formatIdleMinutes(body.idle_minutes);
   syncPrivateExpiry(data.vault_expires_at);
 }
 
@@ -412,7 +412,7 @@ function bindSettingsEvents() {
 
   submit("#backup-form", saveBackupSettings, { success: "备份设置已保存" });
   submit("#vault-idle-form", saveVaultIdle, { success: "自动锁定时间已保存" });
-  $("#vault-idle-form select").addEventListener("change", event => { event.target.form.dataset.dirty = "true"; });
+  $("#vault-idle-form").elements.idle_minutes.addEventListener("input", event => { event.target.form.dataset.dirty = "true"; });
   $("#backup-form input[name='password']").addEventListener("input", () => {
     const form = $("#backup-form");
     form.elements.current_password.required = form.dataset.passwordSet === "true" && form.elements.password.value.length > 0;
